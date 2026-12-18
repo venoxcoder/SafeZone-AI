@@ -1,6 +1,6 @@
-# SAFEZONE AI — Phase 2: Officer & Admin Dashboards
+# SAFEZONE AI — Public Safety Platform
 
-A modern public safety platform. This repository implements **Phase 1** (foundation + authentication) and **Phase 2** (citizen reports, officer dashboard, admin dashboard, RBAC, audit log).
+A modern public safety platform: citizen reports, officer & admin dashboards, mahalla geo-detection, territory assessments, 4 locales, 3 themes, winter UI.
 
 ## Tech stack
 
@@ -183,16 +183,25 @@ docker compose up --build
 
 ## GitHub Pages deployment (demo)
 
-The frontend is a static Vite build and can be hosted on GitHub Pages; the FastAPI backend must run on a separate host (Pages is static-only).
+Live demo: **https://venoxcoder.github.io/SafeZone-AI/** — frontend on GitHub Pages (`gh-pages` branch), backend on Render (`render.yaml` blueprint, free tier).
 
-1. Push the repo to GitHub (`main` branch).
-2. In **Settings → Pages**, set Source to **GitHub Actions**.
-3. Add repo secret `VITE_API_URL` = your backend origin incl. API prefix, e.g. `https://safezone-api.onrender.com/api/v1`.
-4. `.github/workflows/deploy-pages.yml` builds with `VITE_BASE=/SafeZone-AI/` and deploys `frontend/dist` on every push to `main`.
-5. Site URL: `https://<user>.github.io/SafeZone-AI/` — React Router basename is derived from `import.meta.env.BASE_URL` automatically.
-6. Backend `CORS_ORIGINS` must include `https://<user>.github.io`.
+The frontend is a static Vite build; the FastAPI backend runs separately (Pages is static-only).
 
-For a backend-free visual demo you can build locally with `npm run build` and serve `dist/` statically — auth and data features require the API.
+To redeploy the frontend after changes:
+
+```powershell
+cd frontend
+$env:VITE_BASE="/SafeZone-AI/"
+$env:VITE_API_URL="https://<your-backend>/api/v1"
+npm run build
+# copy dist/* into a gh-pages checkout and push
+```
+
+Notes:
+- `VITE_BASE=/SafeZone-AI/` matches the project-site subpath; `BrowserRouter` basename derives from `import.meta.env.BASE_URL`.
+- `404.html` (copy of `index.html`) is required on `gh-pages` for client-side routes.
+- This repo uses the **SHA-256** object format — GitHub Actions `actions/checkout` cannot fetch it, so Pages is deployed from the `gh-pages` branch instead of a workflow.
+- Backend `CORS_ORIGINS` must include `https://<user>.github.io`.
 
 ## Winter UI & effects
 

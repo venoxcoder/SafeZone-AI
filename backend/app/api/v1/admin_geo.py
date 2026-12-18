@@ -1,0 +1,336 @@
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db
+from app.core.deps import require_role
+from app.models import (
+    AssessmentStatus,
+    ContactKind,
+    Mahalla,
+    MahallaContact,
+    OfficerProfile,
+    TerritoryAssessment,
+    User,
+)
+from app.models import District
+from app.schemas.mahalla import (
+    AssessmentReject,
+    MahallaContactIn,
+    MahallaContactOut,
+    MahallaContactUpdate,
+    MahallaCreate,
+    MahallaUpdate,
+)
+from app.services import ai_assessment, audit_service
+
+router = APIRouter()
+AdminDep = require_role("ADMIN")
+
+
+def _assessment_dict(db: Session, a: TerritoryAssessment) -> dict:
+    return {
+        "id": a.id,
+        "mahalla_id": a.mahalla_id,
+        "officer_id": a.officer_id,
+        "officer_name": a.officer.full_name if a.officer else None,
+        "color": a.color,
+        "explanation": a.explanation,
+        "problems": a.problems or [],
+        "photo_urls": a.photo_urls or [],
+        "status": a.status.value,
+        "is_current": a.is_current,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+    }
+
+
+def _mahalla_admin_dict(db: Session, m: Mahalla) -> dict:
+    ai = ai_assessment.compute_ai_assessment(db, m)
+    cur = db.execute(
+        select(TerritoryAssessment)
+        .where(TerritoryAssessment.mahalla_id == m.id, TerritoryAssessment.is_current.is_(True))
+        .order_by(TerritoryAssessment.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    officer = db.execute(
+        select(User)
+        .join(OfficerProfile, OfficerProfile.user_id == User.id)
+        .where(OfficerProfile.mahalla_id == m.id)
+        .limit(1)
+    ).scalar_one_or_none()
+    contacts_count = db.execute(
+        select(func.count(MahallaContact.id)).where(MahallaContact.mahalla_id == m.id)
+    ).scalar_one()
+    officer_color = cur.color if cur else None
+    return {
+        "id": m.id,
+        "name": m.name,
+        "district_id": m.district_id,
+        "district_name": m.district.name if m.district else None,
+        "region": m.region,
+        "has_boundary": bool(m.geometry),
+        "official_color": m.official_color,
+        "official_note": m.official_note,
+        "ai_color": ai["color"],
+        "ai_score": ai["score"],
+        "officer_color": officer_color,
+        "assessment_status": cur.status.value if cur else None,
+        "has_discrepancy": bool(officer_color and officer_color != ai["color"]),
+        "territory_officer_id": officer.id if officer else None,
+        "territory_officer_name": officer.full_name if officer else None,
+        "contacts_count": contacts_count,
+    }
+
+
+# ---------- Mahallas ----------
+
+@router.get("/mahallas")
+def list_mahallas_admin(
+    district_id: Optional[str] = None,
+    q: Optional[str] = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(AdminDep),
+):
+    qy = select(Mahalla)
+    if district_id:
+        qy = qy.where(Mahalla.district_id == district_id)
+    if q:
+        qy = qy.where(Mahalla.name.ilike(f"%{q}%"))
+    rows = db.execute(qy.order_by(Mahalla.name)).scalars().all()
+    return [_mahalla_admin_dict(db, m) for m in rows]
+
+
+@router.post("/mahallas", status_code=201)
+def create_mahalla(payload: MahallaCreate, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    if db.get(District, payload.district_id) is None:
+        raise HTTPException(status_code=404, detail="District not found")
+    m = Mahalla(
+        name=payload.name,
+        district_id=payload.district_id,
+        region=payload.region,
+        geometry=payload.geometry,
+        official_color=payload.official_color,
+        official_note=payload.official_note,
+    )
+    db.add(m)
+    audit_service.audit(db, actor_id=admin.id, action="mahalla.create", entity_type="mahalla", entity_id=None, details={"name": payload.name})
+    db.commit()
+    db.refresh(m)
+    return _mahalla_admin_dict(db, m)
+
+
+@router.get("/mahallas/{mahalla_id}")
+def get_mahalla_admin(mahalla_id: str, db: Session = Depends(get_db), _: User = Depends(AdminDep)):
+    m = db.get(Mahalla, mahalla_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="Mahalla not found")
+    data = _mahalla_admin_dict(db, m)
+    data["geometry"] = m.geometry
+    data["contacts"] = [
+        MahallaContactOut.model_validate(c).model_dump() for c in m.contacts
+    ]
+    data["assessments"] = [
+        _assessment_dict(db, a)
+        for a in db.execute(
+            select(TerritoryAssessment)
+            .where(TerritoryAssessment.mahalla_id == m.id)
+            .order_by(TerritoryAssessment.created_at.desc())
+        ).scalars().all()
+    ]
+    return data
+
+
+@router.patch("/mahallas/{mahalla_id}")
+def update_mahalla(mahalla_id: str, payload: MahallaUpdate, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    m = db.get(Mahalla, mahalla_id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="Mahalla not found")
+    data = payload.model_dump(exclude_unset=True)
+    for k, v in data.items():
+        setattr(m, k, v)
+    audit_service.audit(db, actor_id=admin.id, action="mahalla.update", entity_type="mahalla", entity_id=m.id, details=data)
+    db.commit()
+    db.refresh(m)
+    return _mahalla_admin_dict(db, m)
+
+
+# ---------- Contacts (verified directory — admin-managed only) ----------
+
+@router.post("/mahallas/{mahalla_id}/contacts", response_model=MahallaContactOut, status_code=201)
+def add_contact(mahalla_id: str, payload: MahallaContactIn, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    if db.get(Mahalla, mahalla_id) is None:
+        raise HTTPException(status_code=404, detail="Mahalla not found")
+    try:
+        kind = ContactKind(payload.kind)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"Invalid contact kind: {payload.kind}")
+    c = MahallaContact(mahalla_id=mahalla_id, kind=kind, **payload.model_dump(exclude={"kind"}))
+    db.add(c)
+    audit_service.audit(db, actor_id=admin.id, action="mahalla.contact_add", entity_type="mahalla", entity_id=mahalla_id, details={"name": payload.name})
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.patch("/contacts/{contact_id}", response_model=MahallaContactOut)
+def update_contact(contact_id: str, payload: MahallaContactUpdate, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    c = db.get(MahallaContact, contact_id)
+    if c is None:
+        raise HTTPException(status_code=404, detail="Contact not found")
+    data = payload.model_dump(exclude_unset=True)
+    if "kind" in data:
+        try:
+            data["kind"] = ContactKind(data["kind"])
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Invalid contact kind: {data['kind']}")
+    for k, v in data.items():
+        setattr(c, k, v)
+    audit_service.audit(db, actor_id=admin.id, action="mahalla.contact_update", entity_type="mahalla_contact", entity_id=c.id)
+    db.commit()
+    db.refresh(c)
+    return c
+
+
+@router.delete("/contacts/{contact_id}", status_code=204)
+def delete_contact(contact_id: str, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    c = db.get(MahallaContact, contact_id)
+    if c is None:
+        raise HTTPException(status_code=404, detail="Contact not found")
+    audit_service.audit(db, actor_id=admin.id, action="mahalla.contact_delete", entity_type="mahalla_contact", entity_id=c.id)
+    db.delete(c)
+    db.commit()
+
+
+# ---------- Territory assignment ----------
+
+class TerritoryAssign(BaseModel):
+    mahalla_id: Optional[str] = None
+
+
+@router.post("/officers/{user_id}/territory")
+def assign_territory(user_id: str, payload: TerritoryAssign, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    profile = db.execute(select(OfficerProfile).where(OfficerProfile.user_id == user_id)).scalar_one_or_none()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Officer profile not found")
+    if payload.mahalla_id and db.get(Mahalla, payload.mahalla_id) is None:
+        raise HTTPException(status_code=404, detail="Mahalla not found")
+    profile.mahalla_id = payload.mahalla_id
+    audit_service.audit(
+        db, actor_id=admin.id, action="territory.assign", entity_type="officer",
+        entity_id=user_id, details={"mahalla_id": payload.mahalla_id},
+    )
+    db.commit()
+    return {"user_id": user_id, "mahalla_id": payload.mahalla_id}
+
+
+# ---------- Assessments review ----------
+
+@router.get("/assessments")
+def list_assessments(
+    mahalla_id: Optional[str] = None,
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    db: Session = Depends(get_db),
+    _: User = Depends(AdminDep),
+):
+    qy = select(TerritoryAssessment)
+    if mahalla_id:
+        qy = qy.where(TerritoryAssessment.mahalla_id == mahalla_id)
+    if status_filter:
+        try:
+            qy = qy.where(TerritoryAssessment.status == AssessmentStatus(status_filter))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid status")
+    rows = db.execute(qy.order_by(TerritoryAssessment.created_at.desc()).limit(500)).scalars().all()
+    return [_assessment_dict(db, a) for a in rows]
+
+
+def _get_assessment(db: Session, assessment_id: str) -> TerritoryAssessment:
+    a = db.get(TerritoryAssessment, assessment_id)
+    if a is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    return a
+
+
+@router.post("/assessments/{assessment_id}/verify")
+def verify_assessment(assessment_id: str, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    a = _get_assessment(db, assessment_id)
+    if a.status == AssessmentStatus.REJECTED:
+        raise HTTPException(status_code=409, detail="Cannot verify a rejected assessment")
+    a.status = AssessmentStatus.VERIFIED
+    audit_service.audit(db, actor_id=admin.id, action="territory.assessment_verify", entity_type="mahalla", entity_id=a.mahalla_id, details={"assessment_id": a.id})
+    db.commit()
+    return _assessment_dict(db, a)
+
+
+@router.post("/assessments/{assessment_id}/reject")
+def reject_assessment(assessment_id: str, payload: AssessmentReject, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    a = _get_assessment(db, assessment_id)
+    a.status = AssessmentStatus.REJECTED
+    audit_service.audit(
+        db, actor_id=admin.id, action="territory.assessment_reject", entity_type="mahalla",
+        entity_id=a.mahalla_id, details={"assessment_id": a.id, "reason": payload.reason},
+    )
+    # if the rejected assessment was current, promote the latest remaining
+    if a.is_current:
+        nxt = db.execute(
+            select(TerritoryAssessment)
+            .where(
+                TerritoryAssessment.mahalla_id == a.mahalla_id,
+                TerritoryAssessment.id != a.id,
+                TerritoryAssessment.status != AssessmentStatus.REJECTED,
+            )
+            .order_by(TerritoryAssessment.created_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        for row in db.execute(
+            select(TerritoryAssessment).where(TerritoryAssessment.mahalla_id == a.mahalla_id)
+        ).scalars().all():
+            row.is_current = nxt is not None and row.id == nxt.id
+        a.is_current = False
+    db.commit()
+    return _assessment_dict(db, a)
+
+
+@router.post("/assessments/{assessment_id}/restore")
+def restore_assessment(assessment_id: str, db: Session = Depends(get_db), admin: User = Depends(AdminDep)):
+    """Restore a previous assessment as the current one (no history deleted)."""
+    a = _get_assessment(db, assessment_id)
+    if a.status == AssessmentStatus.REJECTED:
+        raise HTTPException(status_code=409, detail="Cannot restore a rejected assessment")
+    for row in db.execute(
+        select(TerritoryAssessment).where(TerritoryAssessment.mahalla_id == a.mahalla_id)
+    ).scalars().all():
+        row.is_current = row.id == a.id
+    audit_service.audit(db, actor_id=admin.id, action="territory.assessment_restore", entity_type="mahalla", entity_id=a.mahalla_id, details={"assessment_id": a.id})
+    db.commit()
+    return _assessment_dict(db, a)
+
+
+@router.get("/discrepancies")
+def assessment_discrepancies(db: Session = Depends(get_db), _: User = Depends(AdminDep)):
+    """Mahallas where AI assessment and current officer assessment disagree."""
+    out = []
+    for m in db.execute(select(Mahalla)).scalars().all():
+        ai = ai_assessment.compute_ai_assessment(db, m)
+        cur = db.execute(
+            select(TerritoryAssessment)
+            .where(TerritoryAssessment.mahalla_id == m.id, TerritoryAssessment.is_current.is_(True))
+            .order_by(TerritoryAssessment.created_at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if cur and cur.color != ai["color"]:
+            out.append({
+                "mahalla_id": m.id,
+                "mahalla_name": m.name,
+                "district_name": m.district.name if m.district else None,
+                "ai_color": ai["color"],
+                "ai_score": ai["score"],
+                "officer_color": cur.color,
+                "assessment_id": cur.id,
+                "officer_name": cur.officer.full_name if cur.officer else None,
+                "created_at": cur.created_at.isoformat() if cur.created_at else None,
+            })
+    return out

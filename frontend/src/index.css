@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-navy-50: #eef3fb;
+  --color-navy-100: #d9e4f5;
+  --color-navy-200: #b3c9ea;
+  --color-navy-300: #84a6da;
+  --color-navy-400: #4f7cc4;
+  --color-navy-500: #2f5cb0;
+  --color-navy-600: #1e4590;
+  --color-navy-700: #173a78;
+  --color-navy-800: #0f2a5c;
+  --color-navy-900: #0a1f42;
+  --color-navy-950: #071631;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+}
+
+.dark body {
+  @apply bg-navy-950 text-slate-100;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.4s ease-out both;
+}

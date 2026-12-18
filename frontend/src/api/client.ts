@@ -18,7 +18,20 @@ export function clearTokens() {
   localStorage.removeItem(REFRESH_KEY);
 }
 
-export const api = axios.create({ baseURL: "/api/v1", timeout: 15000 });
+// In dev, requests go through the Vite proxy (/api -> localhost:8000).
+// On static hosts (GitHub Pages) set VITE_API_URL to the deployed backend origin.
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || "/api/v1";
+
+export const api = axios.create({ baseURL: API_BASE, timeout: 15000 });
+
+const API_ORIGIN = API_BASE.startsWith("http") ? new URL(API_BASE).origin : "";
+
+// Backend returns paths like "/uploads/xxx" — resolve them against the API
+// origin when the frontend is hosted separately (e.g. GitHub Pages).
+export function fileUrl(path: string): string {
+  if (!path.startsWith("/") || !API_ORIGIN) return path;
+  return `${API_ORIGIN}${path}`;
+}
 
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAccessToken();
@@ -32,7 +45,7 @@ async function tryRefresh(): Promise<string | null> {
   const refresh = getRefreshToken();
   if (!refresh) return null;
   try {
-    const { data } = await axios.post("/api/v1/auth/refresh", { refresh_token: refresh });
+    const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh });
     setTokens(data.access_token, data.refresh_token);
     return data.access_token as string;
   } catch {

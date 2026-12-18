@@ -12,7 +12,6 @@ import {
   interpolate,
   isLocale,
   LOCALE_STORAGE_KEY,
-  prefersReducedMotion,
   resolveTheme,
   THEME_STORAGE_KEY,
 } from "../i18n";
@@ -106,17 +105,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Global animation kill-switch + live OS reduced-motion tracking.
+  // Global animation kill-switch. prefers-reduced-motion only affects the
+  // *default* (see detectInitialAnimations); an explicit user toggle wins.
   useEffect(() => {
     const root = document.documentElement;
-    const apply = () => {
-      const off = !animations || prefersReducedMotion();
-      root.classList.toggle("sz-no-anim", off);
-    };
-    apply();
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
+    root.classList.toggle("sz-no-anim", !animations);
   }, [animations]);
 
   useEffect(() => {

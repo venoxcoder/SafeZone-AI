@@ -180,3 +180,21 @@ docker compose up --build
 6. **No email verification** on registration; temp passwords are shown once in the UI (no email delivery yet).
 7. **No refresh-token reuse detection / family revocation** beyond per-token revocation.
 8. JWT secret in dev `.env` is 31 bytes (below the 32-byte HMAC recommendation) — regenerate a longer `JWT_SECRET_KEY` for production.
+
+## GitHub Pages deployment (demo)
+
+The frontend is a static Vite build and can be hosted on GitHub Pages; the FastAPI backend must run on a separate host (Pages is static-only).
+
+1. Push the repo to GitHub (`main` branch).
+2. In **Settings → Pages**, set Source to **GitHub Actions**.
+3. Add repo secret `VITE_API_URL` = your backend origin incl. API prefix, e.g. `https://safezone-api.onrender.com/api/v1`.
+4. `.github/workflows/deploy-pages.yml` builds with `VITE_BASE=/SafeZone-AI/` and deploys `frontend/dist` on every push to `main`.
+5. Site URL: `https://<user>.github.io/SafeZone-AI/` — React Router basename is derived from `import.meta.env.BASE_URL` automatically.
+6. Backend `CORS_ORIGINS` must include `https://<user>.github.io`.
+
+For a backend-free visual demo you can build locally with `npm run build` and serve `dist/` statically — auth and data features require the API.
+
+## Winter UI & effects
+
+- Canvas snowfall (`components/Snowfall.tsx`), route fade/slide transitions (framer-motion `AnimatePresence`), glass surfaces, press/lift micro-animations, animated stat counters.
+- Settings gear (top-right menu): **Snowfall** and **Interface animations** toggles persisted in `localStorage` (`sz_snow`, `sz_animations`). `prefers-reduced-motion` only changes the *defaults* — explicit user choices win. Themes (Light/Dark/System) unchanged.

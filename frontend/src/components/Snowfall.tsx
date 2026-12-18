@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { prefersReducedMotion } from "../i18n";
+import { useEffect, useRef } from "react";
 import { usePreferences } from "../context/PreferencesContext";
 
 interface Flake {
@@ -19,15 +18,9 @@ const MOBILE_QUERY = "(max-width: 768px), (pointer: coarse)";
 export function Snowfall() {
   const { snow } = usePreferences();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
-  const enabled = snow && !reducedMotion;
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReducedMotion(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+  // prefers-reduced-motion only affects the default (detectInitialSnow);
+  // an explicit user toggle in Settings wins.
+  const enabled = snow;
 
   useEffect(() => {
     if (!enabled) return;

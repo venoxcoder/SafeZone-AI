@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
-import { api } from "../api/client";
+import { api, fileUrl } from "../api/client";
 import { CategoryLabel, PriorityBadge, StatusBadge } from "../components/Badges";
 import { Card, StatCard } from "../components/StatCard";
 import { Field, FormError, PrimaryButton } from "../components/ui";
@@ -176,8 +176,8 @@ export function ReportDetailPage() {
             <Card title={t("reports.photos")}>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {report.photo_urls.map((url) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-slate-200 dark:border-navy-700">
-                    <img src={url} alt="" className="h-40 w-full object-cover transition hover:scale-105" />
+                  <a key={url} href={fileUrl(url)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-slate-200 dark:border-navy-700">
+                    <img src={fileUrl(url)} alt="" className="h-40 w-full object-cover transition hover:scale-105" />
                   </a>
                 ))}
               </div>

@@ -28,13 +28,32 @@ export function DashboardPage() {
       </div>
 
       {user.role === "CITIZEN" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Link
+            to="/sos"
+            className="group rounded-2xl bg-gradient-to-br from-red-500 to-red-700 p-6 text-white shadow-lg shadow-red-500/30 transition hover:shadow-xl hover:shadow-red-500/40"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-lg font-black">SOS</span>
+              <div>
+                <div className="text-lg font-bold">{t("sos.emergencyButton")}</div>
+                <p className="text-xs text-red-100">{t("sos.title")}</p>
+              </div>
+            </div>
+          </Link>
+          <Link
+            to="/map"
+            className="group rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 p-6 text-white shadow-sm transition hover:shadow-md"
+          >
+            <div className="text-lg font-bold">{t("nav.map")}</div>
+            <p className="mt-1 text-sm text-emerald-100">{t("map.subtitle")}</p>
+          </Link>
           <Link
             to="/reports/new"
-            className="group rounded-2xl border border-navy-100 bg-gradient-to-br from-navy-700 to-navy-900 p-6 text-white shadow-sm transition hover:shadow-md dark:border-navy-700"
+            className="group rounded-2xl liftable border border-white/40 bg-white/80 p-6 shadow-sm backdrop-blur-md transition hover:shadow-md dark:border-white/10 dark:bg-navy-900/75"
           >
-            <div className="text-lg font-bold">{t("reports.newReport")}</div>
-            <p className="mt-1 text-sm text-navy-200">{t("reports.submitReportDesc")}</p>
+            <div className="text-lg font-bold text-navy-900 dark:text-white">{t("reports.newReport")}</div>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t("reports.submitReportDesc")}</p>
           </Link>
           <Link
             to="/reports"

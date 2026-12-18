@@ -124,6 +124,220 @@ export interface AuditList {
   page_size: number;
 }
 
+export interface GeoProperties {
+  shapeID?: string;
+  shapeName?: string;
+  shapeISO?: string;
+  shapeType?: string;
+  region?: string | null;
+}
+
+export interface GeoFeature {
+  type: "Feature";
+  geometry: GeoJSON.Geometry;
+  properties: GeoProperties;
+}
+
+export interface GeoFeatureCollection {
+  type: "FeatureCollection";
+  features: GeoFeature[];
+}
+
+export interface GeoBoundaries {
+  type: "FeatureCollectionSet";
+  regions: GeoFeatureCollection;
+  districts: GeoFeatureCollection;
+  source: string;
+}
+
+export interface GeoSummary {
+  id: string;
+  name: string;
+  level: "ADM1" | "ADM2" | string;
+  region?: string | null;
+  iso?: string | null;
+}
+
+export interface LocateResult {
+  lat: number;
+  lon: number;
+  region: GeoSummary | null;
+  district: GeoSummary | null;
+}
+
+export interface DistrictReports {
+  feature: GeoSummary;
+  reports: PublicReportMarker[];
+  total: number;
+}
+
+export interface PublicReportMarker {
+  id: string;
+  report_number: string;
+  category: string;
+  ai_category: string | null;
+  status: string;
+  priority: string;
+  ai_priority: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  location_text: string | null;
+  district_name: string | null;
+  mahalla_name: string | null;
+  created_at: string | null;
+}
+
+export interface MarkersResponse {
+  items: PublicReportMarker[];
+  total: number;
+}
+
+export interface MahallaGeoProperties {
+  id: string;
+  name: string;
+  district: string | null;
+  official_color: string | null;
+  ai_color: string;
+  ai_score: number;
+  officer_color: string | null;
+  assessment_status: string | null;
+}
+
+export interface MahallaGeoFeature {
+  type: "Feature";
+  geometry: GeoJSON.Geometry;
+  properties: MahallaGeoProperties;
+}
+
+export interface MahallaGeoJSON {
+  type: "FeatureCollection";
+  features: MahallaGeoFeature[];
+}
+
+export interface MahallaContact {
+  id: string;
+  kind: string;
+  name: string;
+  title: string | null;
+  phone: string | null;
+  address: string | null;
+  hours: string | null;
+  is_verified: boolean;
+  sort_order: number;
+}
+
+export interface MahallaBrief {
+  id: string;
+  name: string;
+  district_id: string;
+  district_name: string | null;
+  region: string | null;
+  official_color: string | null;
+  has_boundary: boolean;
+}
+
+export interface AiAssessment {
+  score: number;
+  color: string;
+  confidence: string;
+  report_count: number;
+  factors: { key: string; value: number | string }[];
+}
+
+export interface OfficerAssessment {
+  id: string;
+  mahalla_id: string;
+  officer_id: string;
+  officer_name: string | null;
+  color: string;
+  explanation: string;
+  problems: unknown[];
+  photo_urls: unknown[];
+  status: string;
+  is_current: boolean;
+  created_at: string;
+}
+
+export interface MahallaDetail {
+  id: string;
+  name: string;
+  district_id: string;
+  district_name: string | null;
+  region: string | null;
+  official_color: string | null;
+  official_note: string | null;
+  has_boundary: boolean;
+  geometry: GeoJSON.Geometry | null;
+  ai_assessment: AiAssessment;
+  current_assessment: OfficerAssessment | null;
+  contacts: MahallaContact[];
+  unresolved_reports: Report[];
+  territory_officer_id: string | null;
+  territory_officer_name: string | null;
+}
+
+export interface TerritoryOut {
+  mahalla: MahallaBrief;
+  ai_assessment: AiAssessment;
+  current_assessment: OfficerAssessment | null;
+  history: OfficerAssessment[];
+}
+
+export interface LocateMahallaOut {
+  lat: number;
+  lon: number;
+  mahalla: MahallaBrief | null;
+  reason: "matched" | "no_boundary_data" | "outside_known_mahallas";
+  boundaries_available: boolean;
+}
+
+export interface LocationContext {
+  lat: number;
+  lon: number;
+  accuracy: number | null;
+  current_mahalla: MahallaBrief | null;
+  home_mahalla: MahallaBrief | null;
+  is_home_mahalla: boolean | null;
+  reason: string;
+}
+
+export interface EmergencyEvent {
+  id: string;
+  kind: "CITIZEN_SOS" | "OFFICER_BACKUP";
+  category: string | null;
+  description: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy: number | null;
+  status: "CREATED" | "SENT" | "ACKNOWLEDGED" | "CLOSED";
+  acknowledged_at: string | null;
+  closed_at: string | null;
+  created_at: string;
+  user_id: string;
+  user_name: string | null;
+  user_role: string | null;
+}
+
+export interface Profile {
+  id: string;
+  full_name: string;
+  email: string;
+  username: string;
+  role: string;
+  home_mahalla_id: string | null;
+  avatar_url: string | null;
+  notification_prefs: Record<string, boolean>;
+  pending_email: string | null;
+  created_at: string;
+}
+
+export interface GeoDatasetInfo {
+  type: string;
+  regions: GeoFeatureCollection;
+  districts: GeoFeatureCollection;
+  source: string;
+}
+
 export function fmtDate(iso: string, locale: string): string {
   const tag = locale === "uz-Latn-new" ? "uz-Latn" : locale === "uz-Cyrl" ? "uz-Cyrl" : locale;
   return new Date(iso).toLocaleString(tag, { dateStyle: "medium", timeStyle: "short" });

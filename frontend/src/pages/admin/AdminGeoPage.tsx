@@ -1,0 +1,398 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../../api/client";
+import { Card, TableShell, Td, Th } from "../../components/StatCard";
+import { Modal } from "../../components/Modal";
+import { usePreferences } from "../../context/PreferencesContext";
+import { fmtDate } from "../../types";
+import type { District, MahallaContact } from "../../types";
+import { adminNav } from "./AdminUsersPage";
+import { RoleShell } from "../../components/RoleShell";
+
+const inputCls =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-navy-900 outline-none focus:border-navy-500 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-100";
+const btnCls =
+  "pressable rounded-lg bg-navy-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-800 disabled:opacity-50";
+
+interface MahallaAdmin {
+  id: string;
+  name: string;
+  district_id: string;
+  district_name: string | null;
+  region: string | null;
+  has_boundary: boolean;
+  official_color: string | null;
+  official_note: string | null;
+  ai_color: string;
+  ai_score: number;
+  officer_color: string | null;
+  assessment_status: string | null;
+  has_discrepancy: boolean;
+  territory_officer_id: string | null;
+  territory_officer_name: string | null;
+  contacts_count: number;
+  geometry?: unknown;
+  contacts?: MahallaContact[];
+}
+
+interface Assessment {
+  id: string;
+  mahalla_id: string;
+  officer_name: string | null;
+  color: string;
+  explanation: string;
+  problems: unknown[];
+  status: string;
+  is_current: boolean;
+  created_at: string | null;
+}
+
+interface Discrepancy {
+  mahalla_id: string;
+  mahalla_name: string;
+  district_name: string | null;
+  ai_color: string;
+  ai_score: number;
+  officer_color: string;
+  assessment_id: string;
+  officer_name: string | null;
+  created_at: string | null;
+}
+
+const COLOR_HEX: Record<string, string> = { GREEN: "#16a34a", YELLOW: "#d97706", RED: "#dc2626" };
+const COLOR_DOT: Record<string, string> = { GREEN: "bg-emerald-500", YELLOW: "bg-amber-500", RED: "bg-red-500" };
+
+function ColorDot({ color }: { color: string | null }) {
+  if (!color) return <span className="text-slate-300">—</span>;
+  return <span className={`inline-block h-3 w-3 rounded-full ${COLOR_DOT[color] ?? "bg-slate-400"}`} title={color} />;
+}
+
+export function AdminGeoPage() {
+  const { t, locale } = usePreferences();
+  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments">("mahallas");
+  const [mahallas, setMahallas] = useState<MahallaAdmin[]>([]);
+  const [districts, setDistricts] = useState<District[]>([]);
+  const [q, setQ] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [detail, setDetail] = useState<MahallaAdmin | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [form, setForm] = useState({ name: "", district_id: "", region: "", official_color: "", official_note: "", geometry: "" });
+  const [contactForm, setContactForm] = useState({ kind: "SERVICE", name: "", phone: "", address: "", hours: "" });
+  const [discrepancies, setDiscrepancies] = useState<Discrepancy[]>([]);
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [assessFilter, setAssessFilter] = useState("PENDING");
+  const [msg, setMsg] = useState("");
+
+  const loadMahallas = useCallback(() => {
+    const params: Record<string, string> = {};
+    if (q) params.q = q;
+    if (districtFilter) params.district_id = districtFilter;
+    api.get<MahallaAdmin[]>("/admin/mahallas", { params }).then((r) => setMahallas(r.data)).catch(() => {});
+  }, [q, districtFilter]);
+  useEffect(loadMahallas, [loadMahallas]);
+  useEffect(() => { api.get<District[]>("/districts").then((r) => setDistricts(r.data)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (tab === "discrepancies") api.get<Discrepancy[]>("/admin/discrepancies").then((r) => setDiscrepancies(r.data)).catch(() => {});
+    if (tab === "assessments") {
+      const params: Record<string, string> = {};
+      if (assessFilter) params.status = assessFilter;
+      api.get<Assessment[]>("/admin/assessments", { params }).then((r) => setAssessments(r.data)).catch(() => {});
+    }
+  }, [tab, assessFilter]);
+
+  const openDetail = async (id: string) => {
+    const { data } = await api.get<MahallaAdmin>(`/admin/mahallas/${id}`);
+    setDetail(data);
+  };
+
+  const openCreate = () => {
+    setForm({ name: "", district_id: districts[0]?.id ?? "", region: "", official_color: "", official_note: "", geometry: "" });
+    setDetail(null);
+    setEditOpen(true);
+  };
+  const openEdit = (m: MahallaAdmin) => {
+    setForm({
+      name: m.name,
+      district_id: m.district_id,
+      region: m.region ?? "",
+      official_color: m.official_color ?? "",
+      official_note: m.official_note ?? "",
+      geometry: m.geometry ? JSON.stringify(m.geometry) : "",
+    });
+    setEditOpen(true);
+  };
+
+  const saveMahalla = async () => {
+    let geometry: unknown = null;
+    if (form.geometry.trim()) {
+      try { geometry = JSON.parse(form.geometry); } catch { setMsg(t("common.errorGeneric")); return; }
+    }
+    const body = {
+      name: form.name,
+      district_id: form.district_id,
+      region: form.region || null,
+      official_color: form.official_color || null,
+      official_note: form.official_note || null,
+      geometry,
+    };
+    try {
+      if (detail) {
+        await api.patch(`/admin/mahallas/${detail.id}`, body);
+      } else {
+        await api.post("/admin/mahallas", body);
+      }
+      setEditOpen(false); setMsg(t("profile.profileSaved")); loadMahallas();
+      if (detail) openDetail(detail.id);
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    }
+  };
+
+  const addContact = async () => {
+    if (!detail) return;
+    try {
+      await api.post(`/admin/mahallas/${detail.id}/contacts`, contactForm);
+      setContactForm({ kind: "SERVICE", name: "", phone: "", address: "", hours: "" });
+      openDetail(detail.id);
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    }
+  };
+
+  const deleteContact = async (cid: string) => {
+    await api.delete(`/admin/contacts/${cid}`);
+    if (detail) openDetail(detail.id);
+  };
+
+  const assessAction = async (id: string, action: "verify" | "reject" | "restore", reason?: string) => {
+    try {
+      await api.post(`/admin/assessments/${id}/${action}`, action === "reject" ? { reason } : {});
+      api.get<Assessment[]>("/admin/assessments", { params: assessFilter ? { status: assessFilter } : {} }).then((r) => setAssessments(r.data));
+      setMsg(t("sos.actionDone"));
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    }
+  };
+
+  const items = adminNav(t);
+
+  return (
+    <RoleShell title={t("nav.geoData")} subtitle={t("admin.mahallasTitle")} items={items}>
+      <div className="space-y-4">
+        <div className="flex gap-2">
+          {(["mahallas", "discrepancies", "assessments"] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`pressable rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === k ? "bg-navy-700 text-white" : "border border-slate-300 bg-white/70 text-slate-600 dark:border-white/20 dark:bg-white/5 dark:text-slate-300"}`}
+            >
+              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : t("admin.assessmentHistory")}
+            </button>
+          ))}
+        </div>
+        {msg && <p className="text-sm text-emerald-600">{msg}</p>}
+
+        {tab === "mahallas" && (
+          <Card>
+            <div className="mb-4 flex flex-wrap gap-2">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("profile.searchMahalla")} className={`${inputCls} max-w-xs`} />
+              <select value={districtFilter} onChange={(e) => setDistrictFilter(e.target.value)} className={`${inputCls} max-w-xs`}>
+                <option value="">{t("map.allDistricts")}</option>
+                {districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+              <button onClick={openCreate} className={btnCls}>{t("admin.addMahalla")}</button>
+            </div>
+            <TableShell>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-white/10">
+                    <Th>{t("admin.mahallaName")}</Th>
+                    <Th>{t("admin.districtName")}</Th>
+                    <Th>AI</Th>
+                    <Th>{t("admin.officerColor")}</Th>
+                    <Th>{t("admin.officialStatus")}</Th>
+                    <Th>{t("admin.boundary")}</Th>
+                    <Th>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mahallas.map((m) => (
+                    <tr key={m.id} className="border-b border-slate-100 hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/5">
+                      <Td className="font-medium">
+                        {m.name}
+                        {m.has_discrepancy && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">{t("admin.discrepancy")}</span>}
+                        <div className="text-xs text-slate-400">{m.region}</div>
+                      </Td>
+                      <Td className="text-xs">{m.district_name}</Td>
+                      <Td><span className="flex items-center gap-1.5"><ColorDot color={m.ai_color} />{m.ai_score}</span></Td>
+                      <Td><span className="flex items-center gap-1.5"><ColorDot color={m.officer_color} />{m.territory_officer_name ?? "—"}</span></Td>
+                      <Td><ColorDot color={m.official_color} /></Td>
+                      <Td className="text-xs">{m.has_boundary ? t("admin.hasBoundary") : t("admin.noBoundary")}</Td>
+                      <Td>
+                        <div className="flex gap-1.5">
+                          <button onClick={() => openDetail(m.id)} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-white/20">{t("common.view")}</button>
+                          <button onClick={() => openEdit(m)} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-white/20">{t("common.edit")}</button>
+                        </div>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableShell>
+          </Card>
+        )}
+
+        {tab === "discrepancies" && (
+          <Card title={t("admin.discrepanciesTitle")}>
+            {discrepancies.length === 0 ? (
+              <p className="text-sm text-slate-400">{t("common.noData")}</p>
+            ) : (
+              <TableShell>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-white/10">
+                      <Th>{t("admin.mahallaName")}</Th>
+                      <Th>{t("admin.aiColor")}</Th>
+                      <Th>{t("admin.officerColor")}</Th>
+                      <Th>{t("admin.territoryOfficer")}</Th>
+                      <Th>{t("common.date")}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {discrepancies.map((d) => (
+                      <tr key={d.assessment_id} className="border-b border-slate-100 dark:border-white/5">
+                        <Td className="font-medium">{d.mahalla_name}<div className="text-xs text-slate-400">{d.district_name}</div></Td>
+                        <Td><span className="flex items-center gap-1.5"><ColorDot color={d.ai_color} />{d.ai_score}</span></Td>
+                        <Td><ColorDot color={d.officer_color} /></Td>
+                        <Td className="text-xs">{d.officer_name}</Td>
+                        <Td className="text-xs text-slate-500">{d.created_at ? fmtDate(d.created_at, locale) : "—"}</Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+            )}
+          </Card>
+        )}
+
+        {tab === "assessments" && (
+          <Card>
+            <div className="mb-4 flex gap-2">
+              {["", "PENDING", "VERIFIED", "REJECTED"].map((s) => (
+                <button key={s} onClick={() => setAssessFilter(s)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${assessFilter === s ? "bg-navy-700 text-white" : "border border-slate-300 dark:border-white/20"}`}>
+                  {s === "" ? t("common.all") : t(`assessmentStatus.${s}`)}
+                </button>
+              ))}
+            </div>
+            <TableShell>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-white/10">
+                    <Th>{t("admin.mahallaName")}</Th>
+                    <Th>{t("territory.color")}</Th>
+                    <Th>{t("territory.explanation")}</Th>
+                    <Th>{t("territory.byOfficer")}</Th>
+                    <Th>{t("admin.assessmentHistory") ? t("common.status") : ""}</Th>
+                    <Th>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assessments.map((a) => (
+                    <tr key={a.id} className="border-b border-slate-100 dark:border-white/5">
+                      <Td className="font-mono text-xs">{a.mahalla_id.slice(0, 8)}</Td>
+                      <Td><ColorDot color={a.color} /> {t(`colors.${a.color}`)}</Td>
+                      <Td className="max-w-xs truncate text-xs">{a.explanation}</Td>
+                      <Td className="text-xs">{a.officer_name}</Td>
+                      <Td className="text-xs">{t(`assessmentStatus.${a.status}`)}</Td>
+                      <Td>
+                        <div className="flex gap-1.5">
+                          {a.status !== "VERIFIED" && <button onClick={() => assessAction(a.id, "verify")} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white">{t("admin.verify")}</button>}
+                          {a.status !== "REJECTED" && <button onClick={() => assessAction(a.id, "reject", "admin review")} className="rounded-lg bg-red-600 px-2 py-1 text-xs text-white">{t("admin.reject")}</button>}
+                          {!a.is_current && a.status !== "REJECTED" && <button onClick={() => assessAction(a.id, "restore")} className="rounded-lg border border-slate-300 px-2 py-1 text-xs dark:border-white/20">{t("admin.restore")}</button>}
+                        </div>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableShell>
+          </Card>
+        )}
+      </div>
+
+      {/* detail drawer */}
+      {detail && !editOpen && (
+        <div className="fixed inset-0 z-40 flex justify-end bg-navy-950/40" onClick={() => setDetail(null)}>
+          <div className="h-full w-full max-w-lg overflow-y-auto bg-white p-6 shadow-2xl dark:bg-navy-900" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-bold">{detail.name}</h3>
+                <p className="text-sm text-slate-500">{detail.district_name} · {detail.region}</p>
+              </div>
+              <button onClick={() => setDetail(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
+            </div>
+            <div className="mb-4 grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-lg bg-slate-50 p-2 dark:bg-white/5"><div className="font-bold text-lg" style={{ color: COLOR_HEX[detail.ai_color] }}>{detail.ai_score}</div>AI</div>
+              <div className="rounded-lg bg-slate-50 p-2 dark:bg-white/5"><div className="font-bold text-lg" style={{ color: COLOR_HEX[detail.officer_color ?? ""] }}>{detail.officer_color ?? "—"}</div>{t("admin.officerColor")}</div>
+              <div className="rounded-lg bg-slate-50 p-2 dark:bg-white/5"><ColorDot color={detail.official_color} /><div className="mt-1">{t("admin.officialStatus")}</div></div>
+            </div>
+            {detail.official_note && <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm dark:bg-white/5">{detail.official_note}</p>}
+            <button onClick={() => openEdit(detail)} className={`${btnCls} mb-6`}>{t("common.edit")}</button>
+
+            <h4 className="mb-2 text-sm font-bold">{t("admin.contactsTitle")}</h4>
+            <div className="mb-3 space-y-2">
+              {(detail.contacts ?? []).map((c) => (
+                <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-white/10">
+                  <div>
+                    <span className="font-medium">{c.name}</span>
+                    <span className="ml-2 text-xs text-slate-400">{t(`contactKinds.${c.kind}`)}{c.phone ? ` · ${c.phone}` : ""}</span>
+                  </div>
+                  <button onClick={() => deleteContact(c.id)} className="text-xs text-red-500 hover:underline">{t("admin.deleteContact")}</button>
+                </div>
+              ))}
+              {(detail.contacts ?? []).length === 0 && <p className="text-xs text-slate-400">{t("mahalla.noContacts")}</p>}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={contactForm.kind} onChange={(e) => setContactForm({ ...contactForm, kind: e.target.value })} className={inputCls}>
+                {["PREVENTION_INSPECTOR", "SEVEN_CONTACT", "SERVICE", "OTHER"].map((k) => <option key={k} value={k}>{t(`contactKinds.${k}`)}</option>)}
+              </select>
+              <input value={contactForm.name} onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })} placeholder={t("admin.contactName")} className={inputCls} />
+              <input value={contactForm.phone} onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })} placeholder={t("admin.contactPhone")} className={inputCls} />
+              <input value={contactForm.address} onChange={(e) => setContactForm({ ...contactForm, address: e.target.value })} placeholder={t("admin.contactAddress")} className={inputCls} />
+              <input value={contactForm.hours} onChange={(e) => setContactForm({ ...contactForm, hours: e.target.value })} placeholder={t("admin.contactHours")} className={inputCls} />
+            </div>
+            <button onClick={addContact} disabled={!contactForm.name} className={`${btnCls} mt-2`}>{t("admin.addContact")}</button>
+          </div>
+        </div>
+      )}
+
+      {editOpen && (
+        <Modal onClose={() => setEditOpen(false)} title={detail ? t("admin.editMahalla") : t("admin.addMahalla")} wide>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.mahallaName")}</span>
+              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.districtName")}</span>
+              <select value={form.district_id} onChange={(e) => setForm({ ...form, district_id: e.target.value })} className={inputCls}>
+                {districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.region")}</span>
+              <input value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.officialStatus")}</span>
+              <select value={form.official_color} onChange={(e) => setForm({ ...form, official_color: e.target.value })} className={inputCls}>
+                <option value="">—</option>
+                {["GREEN", "YELLOW", "RED"].map((c) => <option key={c} value={c}>{t(`colors.${c}`)}</option>)}
+              </select></label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("admin.officialNote")}</span>
+              <input value={form.official_note} onChange={(e) => setForm({ ...form, official_note: e.target.value })} className={inputCls} /></label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("admin.geometryJson")}</span>
+              <textarea value={form.geometry} onChange={(e) => setForm({ ...form, geometry: e.target.value })} rows={4} className={`${inputCls} font-mono text-xs`} placeholder='{"type":"Polygon","coordinates":[...]}' />
+              <span className="mt-1 block text-[10px] text-slate-400">{t("admin.geometryHint")}</span></label>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <button onClick={() => setEditOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-white/20">{t("common.cancel")}</button>
+            <button onClick={saveMahalla} disabled={!form.name || !form.district_id} className={btnCls}>{t("common.save")}</button>
+          </div>
+        </Modal>
+      )}
+    </RoleShell>
+  );
+}

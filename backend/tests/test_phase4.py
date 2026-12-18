@@ -1,0 +1,336 @@
+"""Phase 4 tests: national geo endpoints, report markers privacy,
+profile settings (name/password/email/avatar/notifications),
+SOS + officer backup dispatcher workflow."""
+import io
+import uuid
+
+import pytest
+from sqlalchemy import select
+
+from app.core.security import hash_password
+from app.models import (
+    EmergencyEvent,
+    EmergencyKind,
+    EmergencyStatus,
+    Report,
+    ReportCategory,
+    ReportStatus,
+    Role,
+    User,
+)
+
+PASSWORD = "TestPass1"
+
+
+def _uid() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+def make_user(db, role: Role) -> User:
+    u = User(
+        full_name=f"{role.value.title()} {_uid()}",
+        email=f"{_uid()}@example.com",
+        username=f"u_{_uid()}",
+        password_hash=hash_password(PASSWORD),
+        role=role,
+        is_active=True,
+    )
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return u
+
+
+def login(client, user: User):
+    r = client.post("/api/v1/auth/login", json={"identifier": user.username, "password": PASSWORD})
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture()
+def citizen(db):
+    return make_user(db, Role.CITIZEN)
+
+
+@pytest.fixture()
+def admin(db):
+    return make_user(db, Role.ADMIN)
+
+
+@pytest.fixture()
+def officer(db):
+    return make_user(db, Role.OFFICER)
+
+
+# ---------- Geo dataset ----------
+
+def test_boundaries_serves_verified_dataset(client, citizen):
+    h = login(client, citizen)
+    r = client.get("/api/v1/geo/boundaries", headers=h)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["type"] == "FeatureCollectionSet"
+    assert len(data["regions"]["features"]) >= 10  # 14 regions incl. Karakalpakstan + Tashkent
+    assert len(data["districts"]["features"]) > 100
+    assert "geoBoundaries" in data["source"]
+
+
+def test_locate_tashkent(client, citizen):
+    h = login(client, citizen)
+    # Tashkent city center ~41.311, 69.279
+    r = client.get("/api/v1/geo/locate", params={"lat": 41.311, "lon": 69.279}, headers=h)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["region"] is not None
+    assert "Toshkent" in data["region"]["name"] or "Tashkent" in data["region"]["name"]
+    assert data["district"] is not None
+
+
+def test_locate_outside_uzbekistan(client, citizen):
+    h = login(client, citizen)
+    r = client.get("/api/v1/geo/locate", params={"lat": 0.0, "lon": 0.0}, headers=h)
+    data = r.json()
+    assert data["region"] is None and data["district"] is None
+
+
+def test_boundaries_requires_auth(client):
+    assert client.get("/api/v1/geo/boundaries").status_code == 401
+
+
+# ---------- Report markers ----------
+
+def _make_report(db, citizen: User, lat=41.3, lon=69.2) -> Report:
+    r = Report(
+        report_number=f"R-{_uid()}",
+        citizen_id=citizen.id,
+        category=ReportCategory.OTHER,
+        description="Test report description long enough",
+        status=ReportStatus.NEW,
+        latitude=lat,
+        longitude=lon,
+    )
+    db.add(r)
+    db.commit()
+    db.refresh(r)
+    return r
+
+
+def test_markers_public_safe_fields(client, db, citizen):
+    rep = _make_report(db, citizen)
+    h = login(client, citizen)
+    r = client.get("/api/v1/reports/markers", headers=h)
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert any(i["id"] == rep.id for i in items)
+    item = next(i for i in items if i["id"] == rep.id)
+    # privacy: no citizen identity, no description, no internal fields
+    for forbidden in ("citizen_id", "citizen_name", "description", "resolution", "notes", "photo_urls", "assigned_officer_id"):
+        assert forbidden not in item
+
+
+def test_markers_filters(client, db, citizen):
+    _make_report(db, citizen, lat=41.3, lon=69.2)
+    h = login(client, citizen)
+    r = client.get("/api/v1/reports/markers", params={"status": "RESOLVED"}, headers=h)
+    assert all(i["status"] == "RESOLVED" for i in r.json()["items"])
+    r = client.get("/api/v1/reports/markers", params={"status": "NEW"}, headers=h)
+    assert len(r.json()["items"]) == 1
+
+
+def test_markers_requires_auth(client, db, citizen):
+    _make_report(db, citizen)
+    assert client.get("/api/v1/reports/markers").status_code == 401
+
+
+# ---------- Profile ----------
+
+def test_profile_update_name_and_notifications(client, db, citizen):
+    h = login(client, citizen)
+    r = client.patch("/api/v1/users/me", json={
+        "full_name": "New Name",
+        "notification_prefs": {"email": True, "sms": False, "push": True, "bogus": True},
+    }, headers=h)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["full_name"] == "New Name"
+    assert data["notification_prefs"] == {"email": True, "sms": False, "push": True}
+
+
+def test_profile_validation(client, db, citizen):
+    h = login(client, citizen)
+    assert client.patch("/api/v1/users/me", json={"full_name": "x"}, headers=h).status_code == 422
+
+
+def test_change_password_flow(client, db, citizen):
+    h = login(client, citizen)
+    # wrong current password
+    r = client.post("/api/v1/users/me/password", json={
+        "current_password": "wrong", "new_password": "NewPass123", "confirm_password": "NewPass123",
+    }, headers=h)
+    assert r.status_code == 400
+    # mismatch
+    r = client.post("/api/v1/users/me/password", json={
+        "current_password": PASSWORD, "new_password": "NewPass123", "confirm_password": "Other123",
+    }, headers=h)
+    assert r.status_code == 422
+    # success -> old sessions revoked, new password works
+    r = client.post("/api/v1/users/me/password", json={
+        "current_password": PASSWORD, "new_password": "NewPass123", "confirm_password": "NewPass123",
+    }, headers=h)
+    assert r.status_code == 204
+    r = client.post("/api/v1/auth/login", json={"identifier": citizen.username, "password": PASSWORD})
+    assert r.status_code == 401
+    r = client.post("/api/v1/auth/login", json={"identifier": citizen.username, "password": "NewPass123"})
+    assert r.status_code == 200
+
+
+def test_email_change_flow(client, db, citizen):
+    h = login(client, citizen)
+    # wrong password rejected
+    r = client.post("/api/v1/users/me/email/request", json={"new_email": "new@example.com", "password": "bad"}, headers=h)
+    assert r.status_code == 400
+    # request -> confirm
+    r = client.post("/api/v1/users/me/email/request", json={"new_email": "new@example.com", "password": PASSWORD}, headers=h)
+    assert r.status_code == 202
+    token = r.json()["dev_token"]
+    me = client.get("/api/v1/users/me", headers=h).json()
+    assert me["pending_email"] == "new@example.com"
+    r = client.post("/api/v1/users/me/email/confirm", json={"token": token}, headers=h)
+    assert r.status_code == 200
+    assert r.json()["email"] == "new@example.com"
+    assert r.json()["pending_email"] is None
+    # token is single-use
+    r = client.post("/api/v1/users/me/email/confirm", json={"token": token}, headers=h)
+    assert r.status_code == 400
+
+
+def test_email_change_unique(client, db, citizen, admin):
+    h = login(client, citizen)
+    r = client.post("/api/v1/users/me/email/request", json={"new_email": admin.email, "password": PASSWORD}, headers=h)
+    assert r.status_code == 400
+
+
+def test_avatar_upload(client, db, citizen, tmp_path, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    h = login(client, citizen)
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    r = client.post(
+        "/api/v1/users/me/avatar",
+        files={"file": ("me.png", io.BytesIO(png), "image/png")},
+        headers=h,
+    )
+    assert r.status_code == 200
+    assert r.json()["avatar_url"].startswith("/uploads/")
+
+
+def test_profile_requires_auth(client):
+    assert client.get("/api/v1/users/me").status_code == 401
+    assert client.patch("/api/v1/users/me", json={"full_name": "X"}).status_code == 401
+
+
+# ---------- SOS ----------
+
+def test_citizen_sos_flow(client, db, citizen, admin):
+    ch = login(client, citizen)
+    ah = login(client, admin)
+
+    r = client.post("/api/v1/sos/events", json={
+        "description": "Need help", "category": "MEDICAL",
+        "latitude": 41.3, "longitude": 69.2, "accuracy": 12.0,
+    }, headers=ch)
+    assert r.status_code == 201
+    ev = r.json()
+    assert ev["kind"] == "CITIZEN_SOS"
+    assert ev["status"] == "CREATED"
+    eid = ev["id"]
+
+    # visible in citizen's own list
+    r = client.get("/api/v1/sos/events/mine", headers=ch)
+    assert any(e["id"] == eid for e in r.json())
+
+    # dispatcher queue
+    r = client.get("/api/v1/admin/emergency", headers=ah)
+    assert any(e["id"] == eid for e in r.json())
+
+    # transitions CREATED -> SENT -> ACKNOWLEDGED -> CLOSED
+    r = client.post(f"/api/v1/admin/emergency/{eid}/send", headers=ah)
+    assert r.json()["status"] == "SENT"
+    r = client.post(f"/api/v1/admin/emergency/{eid}/acknowledge", headers=ah)
+    assert r.json()["status"] == "ACKNOWLEDGED"
+    assert r.json()["acknowledged_at"] is not None
+    r = client.post(f"/api/v1/admin/emergency/{eid}/close", headers=ah)
+    assert r.json()["status"] == "CLOSED"
+    # closed cannot be acknowledged again
+    r = client.post(f"/api/v1/admin/emergency/{eid}/acknowledge", headers=ah)
+    assert r.status_code == 409
+
+
+def test_sos_invalid_transition(client, db, citizen, admin):
+    ch = login(client, citizen)
+    ah = login(client, admin)
+    ev = client.post("/api/v1/sos/events", json={"description": "x"}, headers=ch).json()
+    # acknowledge before send is allowed (CREATED->ACK), but double send fails
+    r = client.post(f"/api/v1/admin/emergency/{ev['id']}/send", headers=ah)
+    assert r.json()["status"] == "SENT"
+    r = client.post(f"/api/v1/admin/emergency/{ev['id']}/send", headers=ah)
+    assert r.status_code == 409
+
+
+def test_sos_rbac(client, db, citizen, officer, admin):
+    ch = login(client, citizen)
+    oh = login(client, officer)
+    ah = login(client, admin)
+
+    # citizen cannot create officer backup, officer cannot create citizen SOS
+    assert client.post("/api/v1/officer/backup", json={}, headers=ch).status_code == 403
+    assert client.post("/api/v1/sos/events", json={}, headers=oh).status_code == 403
+
+    # dispatcher endpoints are admin-only
+    assert client.get("/api/v1/admin/emergency").status_code == 401
+    assert client.get("/api/v1/admin/emergency", headers=ch).status_code == 403
+    assert client.get("/api/v1/admin/emergency", headers=oh).status_code == 403
+
+    # citizen cannot see other users' events
+    other = make_user(db, Role.CITIZEN)
+    client.post("/api/v1/sos/events", json={"description": "private emergency"}, headers=login(client, other))
+    r = client.get("/api/v1/sos/events/mine", headers=ch)
+    assert all(e["description"] != "private emergency" for e in r.json())
+
+
+def test_officer_backup(client, db, officer, admin):
+    oh = login(client, officer)
+    ah = login(client, admin)
+    r = client.post("/api/v1/officer/backup", json={
+        "description": "Backup needed at checkpoint", "latitude": 41.0, "longitude": 69.0,
+    }, headers=oh)
+    assert r.status_code == 201
+    ev = r.json()
+    assert ev["kind"] == "OFFICER_BACKUP"
+    # dispatcher sees it with requester identity
+    r = client.get("/api/v1/admin/emergency", params={"kind": "OFFICER_BACKUP"}, headers=ah)
+    items = r.json()
+    assert any(e["id"] == ev["id"] and e["user_name"] for e in items)
+
+
+def test_sos_audit_logged(client, db, citizen, admin):
+    from app.models import AuditLog
+    ch = login(client, citizen)
+    ah = login(client, admin)
+    ev = client.post("/api/v1/sos/events", json={"description": "audit me"}, headers=ch).json()
+    client.post(f"/api/v1/admin/emergency/{ev['id']}/acknowledge", headers=ah)
+    entries = db.execute(select(AuditLog).where(AuditLog.entity_id == ev["id"])).scalars().all()
+    actions = {e.action for e in entries}
+    assert "sos.created" in actions
+    assert "sos.acknowledge" in actions
+
+
+def test_sos_persists_model_fields(client, db, citizen):
+    ch = login(client, citizen)
+    client.post("/api/v1/sos/events", json={
+        "description": "d", "latitude": 41.5, "longitude": 69.5, "accuracy": 5.0,
+    }, headers=ch)
+    ev = db.execute(select(EmergencyEvent)).scalar_one()
+    assert ev.kind == EmergencyKind.CITIZEN_SOS
+    assert ev.status == EmergencyStatus.CREATED
+    assert ev.latitude == 41.5

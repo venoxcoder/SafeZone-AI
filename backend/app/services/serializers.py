@@ -41,6 +41,26 @@ def report_out(db: Session, report: Report) -> ReportOut:
     )
 
 
+def public_report_out(report: Report) -> dict:
+    """Privacy-safe subset for the public map: no citizen identity, no
+    description/resolution text, no photos, no staff fields."""
+    return {
+        "id": report.id,
+        "report_number": report.report_number,
+        "category": report.category.value,
+        "ai_category": report.ai_category.value if report.ai_category else None,
+        "status": report.status.value,
+        "priority": report.priority.value,
+        "ai_priority": report.ai_priority.value if report.ai_priority else None,
+        "latitude": report.latitude,
+        "longitude": report.longitude,
+        "location_text": report.location_text,
+        "district_name": report.district.name if report.district else None,
+        "mahalla_name": report.mahalla.name if report.mahalla else None,
+        "created_at": report.created_at.isoformat() if report.created_at else None,
+    }
+
+
 def report_detail_out(db: Session, report: Report) -> ReportDetailOut:
     base = report_out(db, report).model_dump()
     return ReportDetailOut(

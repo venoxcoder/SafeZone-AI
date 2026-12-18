@@ -14,11 +14,15 @@ const selectCls = inputCls;
 
 const ADMIN_NAV: (t: (k: string) => string) => NavItem[] = (t) => [
   { to: "/admin", label: t("nav.analytics"), icon: navIcon("M3 3v18h18M7 14l4-4 4 4 5-6") },
+  { to: "/map", label: t("nav.map"), icon: navIcon("M12 21s-7-5.1-7-11a7 7 0 1114 0c0 5.9-7 11-7 11z") },
+  { to: "/admin/emergency", label: t("nav.emergency"), icon: navIcon("M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z") },
+  { to: "/admin/geo", label: t("nav.geoData"), icon: navIcon("M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7") },
   { to: "/admin/users", label: t("nav.users"), icon: navIcon("M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75") },
   { to: "/admin/officers", label: t("nav.officers"), icon: navIcon("M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z") },
   { to: "/admin/reports", label: t("nav.reports"), icon: navIcon("M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6") },
   { to: "/admin/districts", label: t("nav.districts"), icon: navIcon("M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0zM12 13a3 3 0 100-6 3 3 0 000 6z") },
   { to: "/admin/audit", label: t("nav.auditLog"), icon: navIcon("M12 8v4l3 3M3 12a9 9 0 1118 0 9 9 0 01-18 0z") },
+  { to: "/settings", label: t("nav.settings"), icon: navIcon("M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z") },
 ];
 
 export function adminNav(t: (k: string) => string): NavItem[] {

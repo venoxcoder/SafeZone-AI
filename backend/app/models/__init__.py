@@ -1,5 +1,6 @@
 from app.models.audit import AuditLog
 from app.models.district import District
+from app.models.emergency import EmergencyEvent, EmergencyKind, EmergencyStatus
 from app.models.mahalla import (
     AssessmentStatus,
     ContactKind,
@@ -26,6 +27,9 @@ __all__ = [
     "AuditLog",
     "ContactKind",
     "District",
+    "EmergencyEvent",
+    "EmergencyKind",
+    "EmergencyStatus",
     "InternalNote",
     "Mahalla",
     "MahallaContact",

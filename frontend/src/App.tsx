@@ -19,6 +19,33 @@ import { AdminReportsPage } from "./pages/admin/AdminReportsPage";
 import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
 import { OfficerDashboardPage } from "./pages/officer/OfficerDashboardPage";
 import { OfficerReportsPage } from "./pages/officer/OfficerReportsPage";
+import { TerritoryPage } from "./pages/officer/TerritoryPage";
+import { MapPage } from "./pages/MapPage";
+import { SosPage } from "./pages/SosPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { AdminEmergencyPage } from "./pages/admin/AdminEmergencyPage";
+import { AdminGeoPage } from "./pages/admin/AdminGeoPage";
+import { useAuth } from "./context/AuthContext";
+import { RoleShell } from "./components/RoleShell";
+import { officerNav } from "./pages/officer/OfficerDashboardPage";
+import { adminNav } from "./pages/admin/AdminUsersPage";
+import { citizenNav } from "./components/Shells";
+
+function MapRoute() {
+  const { user } = useAuth();
+  const { t } = usePreferences();
+  if (user?.role === "ADMIN") {
+    return <RoleShell title={t("map.title")} subtitle={t("map.subtitle")} items={adminNav(t)}><MapPage /></RoleShell>;
+  }
+  if (user?.role === "OFFICER") {
+    return <RoleShell title={t("map.title")} subtitle={t("map.subtitle")} items={officerNav(t)}><MapPage /></RoleShell>;
+  }
+  return (
+    <RoleShell title={t("map.title")} subtitle={t("map.subtitle")} items={citizenNav(t)}>
+      <MapPage />
+    </RoleShell>
+  );
+}
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -63,6 +90,36 @@ function AnimatedRoutes() {
           />
           {/* Shared report detail — shell adapts to the user's role */}
           <Route path="/reports/:id" element={<ReportDetailShell />} />
+          {/* Interactive national map — all roles */}
+          <Route path="/map" element={<MapRoute />} />
+          {/* Citizen SOS */}
+          <Route
+            path="/sos"
+            element={
+              <RoleGuard roles={["CITIZEN"]}>
+                <SosPage />
+              </RoleGuard>
+            }
+          />
+          {/* Officer territory + backup */}
+          <Route
+            path="/officer/territory"
+            element={
+              <RoleGuard roles={["OFFICER"]}>
+                <TerritoryPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/officer/sos"
+            element={
+              <RoleGuard roles={["OFFICER"]}>
+                <SosPage />
+              </RoleGuard>
+            }
+          />
+          {/* Profile settings — all roles */}
+          <Route path="/settings" element={<SettingsPage />} />
           {/* Officer area */}
           <Route
             path="/officer"
@@ -126,6 +183,22 @@ function AnimatedRoutes() {
             element={
               <RoleGuard roles={["ADMIN"]}>
                 <AdminAuditPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/admin/emergency"
+            element={
+              <RoleGuard roles={["ADMIN"]}>
+                <AdminEmergencyPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/admin/geo"
+            element={
+              <RoleGuard roles={["ADMIN"]}>
+                <AdminGeoPage />
               </RoleGuard>
             }
           />

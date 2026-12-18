@@ -2,7 +2,7 @@ import os
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -96,6 +96,38 @@ def my_reports(db: Session = Depends(get_db), current_user: User = Depends(get_c
         select(Report).where(Report.citizen_id == current_user.id).order_by(Report.created_at.desc())
     ).scalars().all()
     return [report_out(db, r) for r in reports]
+
+
+@router.get("/reports/markers")
+def report_markers(
+    category: Optional[ReportCategory] = None,
+    status: Optional[ReportStatus] = None,
+    district_id: Optional[str] = None,
+    mahalla_id: Optional[str] = None,
+    limit: int = Query(default=500, ge=1, le=2000),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Map markers: public-safe fields only (no citizen identity/description).
+    Full details remain behind RBAC-protected /reports/{id}."""
+    from app.services.serializers import public_report_out
+
+    qy = (
+        select(Report)
+        .where(Report.latitude.isnot(None), Report.longitude.isnot(None))
+        .order_by(Report.created_at.desc())
+        .limit(limit)
+    )
+    if category:
+        qy = qy.where(Report.category == category)
+    if status:
+        qy = qy.where(Report.status == status)
+    if district_id:
+        qy = qy.where(Report.district_id == district_id)
+    if mahalla_id:
+        qy = qy.where(Report.mahalla_id == mahalla_id)
+    rows = db.execute(qy).scalars().all()
+    return {"items": [public_report_out(r) for r in rows], "total": len(rows)}
 
 
 def _get_report_or_404(db: Session, report_id: str) -> Report:

@@ -11,6 +11,8 @@ export type ResolvedTheme = "light" | "dark";
 export const DEFAULT_LOCALE: Locale = "uz-Latn-new";
 export const LOCALE_STORAGE_KEY = "sz_locale";
 export const THEME_STORAGE_KEY = "sz_theme";
+export const SNOW_STORAGE_KEY = "sz_snow";
+export const ANIMATIONS_STORAGE_KEY = "sz_animations";
 
 export const LOCALES: { code: Locale; nativeName: string }[] = [
   { code: "uz-Latn-new", nativeName: "O‘zbekcha (lotin)" },
@@ -68,4 +70,28 @@ export function detectInitialTheme(): ThemePreference {
 export function resolveTheme(pref: ThemePreference): ResolvedTheme {
   if (pref !== "system") return pref;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function detectBool(storageKey: string): boolean {
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (stored === "on") return true;
+    if (stored === "off") return false;
+  } catch {
+    /* storage unavailable */
+  }
+  // Effects default ON, but stay off for users who asked the OS to reduce motion.
+  return !prefersReducedMotion();
+}
+
+export function detectInitialSnow(): boolean {
+  return detectBool(SNOW_STORAGE_KEY);
+}
+
+export function detectInitialAnimations(): boolean {
+  return detectBool(ANIMATIONS_STORAGE_KEY);
 }

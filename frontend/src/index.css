@@ -17,12 +17,16 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply text-slate-800 antialiased;
   font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  background: linear-gradient(180deg, #f2f7ff 0%, #e6effb 45%, #f6faff 100%);
+  background-attachment: fixed;
 }
 
 .dark body {
-  @apply bg-navy-950 text-slate-100;
+  @apply text-slate-100;
+  background: linear-gradient(180deg, #071631 0%, #0a1f42 55%, #040c1d 100%);
+  background-attachment: fixed;
 }
 
 @keyframes fade-up {
@@ -38,4 +42,61 @@ body {
 
 .animate-fade-up {
   animation: fade-up 0.4s ease-out both;
+}
+
+/* Premium glass surfaces */
+.glass {
+  @apply border border-white/40 bg-white/75 backdrop-blur-md;
+}
+.dark .glass {
+  @apply border-white/10 bg-navy-900/70;
+}
+
+/* Micro-interaction helpers (disabled by .sz-no-anim) */
+.pressable {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+.pressable:active {
+  transform: scale(0.97);
+}
+.liftable {
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+.liftable:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -12px rgb(7 22 49 / 0.25);
+}
+.dark .liftable:hover {
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.6);
+}
+
+/* Global animation kill-switch: user setting or prefers-reduced-motion */
+.sz-no-anim *,
+.sz-no-anim *::before,
+.sz-no-anim *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.sz-no-anim .pressable:active,
+.sz-no-anim .liftable:hover {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

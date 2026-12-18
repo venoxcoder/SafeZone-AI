@@ -392,4 +392,9 @@ export const ru: Translation = {
     byOfficer: "от",
     aiVsOfficer: "ИИ и инспектор",
   },
+  settings: {
+    title: "Настройки",
+    snow: "Эффект снегопада",
+    animations: "Анимация интерфейса",
+  },
 };

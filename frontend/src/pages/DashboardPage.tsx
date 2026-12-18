@@ -38,7 +38,7 @@ export function DashboardPage() {
           </Link>
           <Link
             to="/reports"
-            className="group rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md dark:border-navy-800 dark:bg-navy-900"
+            className="group rounded-2xl liftable border border-white/40 bg-white/80 p-6 shadow-sm backdrop-blur-md transition hover:shadow-md dark:border-white/10 dark:bg-navy-900/75"
           >
             <div className="text-lg font-bold text-navy-900 dark:text-white">{t("reports.myReports")}</div>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t("reports.myReportsDesc")}</p>
@@ -47,19 +47,19 @@ export function DashboardPage() {
       )}
 
       <div className="grid gap-6 md:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-navy-800 dark:bg-navy-900">
+        <div className="rounded-2xl liftable border border-white/40 bg-white/80 p-6 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-navy-900/75">
           <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{t("dashboard.account")}</div>
           <div className="mt-2 break-all text-lg font-semibold text-navy-900 dark:text-white">{user.email}</div>
           <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">
             {t("dashboard.memberSince", { date: new Date(user.created_at).toLocaleDateString(localeTag(locale)) })}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-navy-800 dark:bg-navy-900">
+        <div className="rounded-2xl liftable border border-white/40 bg-white/80 p-6 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-navy-900/75">
           <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{t("dashboard.role")}</div>
           <div className="mt-2 text-lg font-semibold text-navy-900 dark:text-white">{roleLabel}</div>
           <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{t("dashboard.roleNote")}</div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-navy-800 dark:bg-navy-900">
+        <div className="rounded-2xl liftable border border-white/40 bg-white/80 p-6 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-navy-900/75">
           <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{t("dashboard.userId")}</div>
           <div className="mt-2 truncate font-mono text-sm text-navy-900 dark:text-navy-200">{user.id}</div>
         </div>

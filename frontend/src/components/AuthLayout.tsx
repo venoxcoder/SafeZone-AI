@@ -50,7 +50,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <div className="mb-8 lg:hidden">
             <Logo />
           </div>
-          {children}
+          <div className="glass rounded-2xl p-8 shadow-xl">{children}</div>
         </div>
       </div>
     </div>

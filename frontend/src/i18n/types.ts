@@ -366,4 +366,9 @@ export interface Translation {
     byOfficer: string;
     aiVsOfficer: string;
   };
+  settings: {
+    title: string;
+    snow: string;
+    animations: string;
+  };
 }

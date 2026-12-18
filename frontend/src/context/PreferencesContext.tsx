@@ -1,13 +1,18 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
+  ANIMATIONS_STORAGE_KEY,
   Locale,
+  SNOW_STORAGE_KEY,
   ThemePreference,
+  detectInitialAnimations,
   detectInitialLocale,
+  detectInitialSnow,
   detectInitialTheme,
   getDictionary,
   interpolate,
   isLocale,
   LOCALE_STORAGE_KEY,
+  prefersReducedMotion,
   resolveTheme,
   THEME_STORAGE_KEY,
 } from "../i18n";
@@ -20,6 +25,10 @@ interface PreferencesState {
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
   resolvedTheme: "light" | "dark";
+  snow: boolean;
+  setSnow: (on: boolean) => void;
+  animations: boolean;
+  setAnimations: (on: boolean) => void;
   t: (key: keyof Dict | string, vars?: Record<string, string | number>) => string;
 }
 
@@ -40,6 +49,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(detectInitialLocale);
   const [theme, setThemeState] = useState<ThemePreference>(detectInitialTheme);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => resolveTheme(detectInitialTheme()));
+  const [snow, setSnowState] = useState<boolean>(detectInitialSnow);
+  const [animations, setAnimationsState] = useState<boolean>(detectInitialAnimations);
 
   // Apply theme class + listen for OS changes when in "system" mode.
   useEffect(() => {
@@ -77,6 +88,37 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setSnow = useCallback((on: boolean) => {
+    setSnowState(on);
+    try {
+      localStorage.setItem(SNOW_STORAGE_KEY, on ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setAnimations = useCallback((on: boolean) => {
+    setAnimationsState(on);
+    try {
+      localStorage.setItem(ANIMATIONS_STORAGE_KEY, on ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // Global animation kill-switch + live OS reduced-motion tracking.
+  useEffect(() => {
+    const root = document.documentElement;
+    const apply = () => {
+      const off = !animations || prefersReducedMotion();
+      root.classList.toggle("sz-no-anim", off);
+    };
+    apply();
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [animations]);
+
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -92,8 +134,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ locale, setLocale, theme, setTheme, resolvedTheme, t }),
-    [locale, setLocale, theme, setTheme, resolvedTheme, t]
+    () => ({ locale, setLocale, theme, setTheme, resolvedTheme, snow, setSnow, animations, setAnimations, t }),
+    [locale, setLocale, theme, setTheme, resolvedTheme, snow, setSnow, animations, setAnimations, t]
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

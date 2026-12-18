@@ -394,4 +394,9 @@ export const uzLatn: Translation = {
     byOfficer: "tomonidan",
     aiVsOfficer: "AI va inspektor",
   },
+  settings: {
+    title: "Sozlamalar",
+    snow: "Qor yoğişi effekti",
+    animations: "Interfeys animatsiyalari",
+  },
 };

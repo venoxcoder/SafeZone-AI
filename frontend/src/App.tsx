@@ -1,4 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { usePreferences } from "./context/PreferencesContext";
+import { Snowfall } from "./components/Snowfall";
 import { CitizenShell, ReportDetailShell } from "./components/Shells";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { RoleGuard } from "./components/RoleGuard";
@@ -17,11 +20,13 @@ import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
 import { OfficerDashboardPage } from "./pages/officer/OfficerDashboardPage";
 import { OfficerReportsPage } from "./pages/officer/OfficerReportsPage";
 
-export default function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
+function AnimatedRoutes() {
+  const location = useLocation();
+  const { animations } = usePreferences();
+
+  const routes = (
+    <Routes location={location}>
+      <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route element={<ProtectedRoute />}>
@@ -127,7 +132,34 @@ export default function App() {
         </Route>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
+    </Routes>
+  );
+
+  if (!animations) return routes;
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.22, ease: "easeOut" }}
+          className="min-h-screen"
+        >
+          {routes}
+        </motion.div>
+      </AnimatePresence>
+    </MotionConfig>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Snowfall />
+      <AnimatedRoutes />
     </BrowserRouter>
   );
 }

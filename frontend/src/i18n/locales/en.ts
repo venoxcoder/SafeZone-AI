@@ -392,4 +392,9 @@ export const en: Translation = {
     byOfficer: "by",
     aiVsOfficer: "AI vs officer",
   },
+  settings: {
+    title: "Settings",
+    snow: "Snowfall effect",
+    animations: "Interface animations",
+  },
 };

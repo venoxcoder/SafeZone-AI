@@ -18,10 +18,10 @@ export function RoleShell({ title, subtitle, items, children }: { title: string;
   const { t } = usePreferences();
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-navy-950">
+    <div className="flex min-h-screen">
       {/* Sidebar */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-navy-800 dark:bg-navy-900">
-        <div className="border-b border-slate-200 p-5 dark:border-navy-800">
+      <aside className="glass flex w-60 shrink-0 flex-col">
+        <div className="border-b border-white/30 p-5 dark:border-white/10">
           <Logo />
         </div>
         <nav className="flex-1 space-y-1 p-3">
@@ -31,10 +31,10 @@ export function RoleShell({ title, subtitle, items, children }: { title: string;
               to={item.to}
               end={item.to.split("/").length <= 2}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                `pressable flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                   isActive
-                    ? "bg-navy-700 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-navy-800 dark:text-slate-300 dark:hover:bg-navy-800 dark:hover:text-white"
+                    ? "bg-navy-700 text-white shadow-md"
+                    : "text-slate-600 hover:bg-white/70 hover:text-navy-800 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
                 }`
               }
             >
@@ -43,7 +43,7 @@ export function RoleShell({ title, subtitle, items, children }: { title: string;
             </NavLink>
           ))}
         </nav>
-        <div className="border-t border-slate-200 p-4 dark:border-navy-800">
+        <div className="border-t border-white/30 p-4 dark:border-white/10">
           <div className="mb-3">
             <PreferencesMenu />
           </div>
@@ -54,7 +54,7 @@ export function RoleShell({ title, subtitle, items, children }: { title: string;
             </div>
             <button
               onClick={logout}
-              className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-navy-700 dark:text-slate-300 dark:hover:bg-navy-800"
+              className="pressable shrink-0 rounded-lg border border-slate-300 bg-white/60 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-white dark:border-white/20 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/20"
               title={t("common.signOut")}
             >
               {t("common.signOut")}
@@ -65,7 +65,7 @@ export function RoleShell({ title, subtitle, items, children }: { title: string;
 
       {/* Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-slate-200 bg-white px-8 py-5 dark:border-navy-800 dark:bg-navy-900">
+        <header className="glass border-b px-8 py-5">
           <h1 className="text-xl font-bold text-navy-900 dark:text-white">{title}</h1>
           {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
         </header>

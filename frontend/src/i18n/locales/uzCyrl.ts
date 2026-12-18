@@ -392,4 +392,9 @@ export const uzCyrl: Translation = {
     byOfficer: "томонидан",
     aiVsOfficer: "АИ ва инспектор",
   },
+  settings: {
+    title: "Созламалар",
+    snow: "Қор йоғиши еффекти",
+    animations: "Интерфейс аниматсиялари",
+  },
 };

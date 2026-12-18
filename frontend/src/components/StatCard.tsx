@@ -1,4 +1,30 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { usePreferences } from "../context/PreferencesContext";
+
+function CountUp({ value }: { value: number }) {
+  const { animations } = usePreferences();
+  const [display, setDisplay] = useState(animations ? 0 : value);
+  const rafRef = useRef(0);
+
+  useEffect(() => {
+    if (!animations) {
+      setDisplay(value);
+      return;
+    }
+    const duration = 800;
+    const start = performance.now();
+    const step = (now: number) => {
+      const p = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplay(Math.round(value * eased));
+      if (p < 1) rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [value, animations]);
+
+  return <>{display}</>;
+}
 
 export function StatCard({ label, value, accent = "navy" }: { label: string; value: ReactNode; accent?: "navy" | "sky" | "amber" | "emerald" | "red" }) {
   const accents: Record<string, string> = {
@@ -9,11 +35,13 @@ export function StatCard({ label, value, accent = "navy" }: { label: string; val
     red: "from-red-500 to-red-700",
   };
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-navy-800 dark:bg-navy-900">
+    <div className="liftable overflow-hidden rounded-2xl border border-white/40 bg-white/80 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-navy-900/75">
       <div className={`h-1.5 bg-gradient-to-r ${accents[accent]}`} />
       <div className="p-5">
         <div className="text-sm font-medium text-slate-500 dark:text-slate-400">{label}</div>
-        <div className="mt-2 text-3xl font-bold text-navy-900 dark:text-white">{value}</div>
+        <div className="mt-2 text-3xl font-bold text-navy-900 dark:text-white">
+          {typeof value === "number" ? <CountUp value={value} /> : value}
+        </div>
       </div>
     </div>
   );
@@ -21,7 +49,7 @@ export function StatCard({ label, value, accent = "navy" }: { label: string; val
 
 export function Card({ title, children, className = "" }: { title?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-navy-800 dark:bg-navy-900 ${className}`}>
+    <div className={`liftable rounded-2xl border border-white/40 bg-white/80 p-6 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-navy-900/75 ${className}`}>
       {title && <h3 className="mb-4 text-base font-semibold text-navy-900 dark:text-white">{title}</h3>}
       {children}
     </div>
@@ -30,7 +58,7 @@ export function Card({ title, children, className = "" }: { title?: string; chil
 
 export function TableShell({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-navy-800 dark:bg-navy-900">
+    <div className="overflow-x-auto rounded-2xl border border-white/40 bg-white/90 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-navy-900/85">
       <table className="w-full min-w-[640px] text-sm">{children}</table>
     </div>
   );

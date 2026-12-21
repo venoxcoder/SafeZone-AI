@@ -22,7 +22,8 @@ export function clearTokens() {
 // On static hosts (GitHub Pages) set VITE_API_URL to the deployed backend origin.
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || "/api/v1";
 
-export const api = axios.create({ baseURL: API_BASE, timeout: 15000 });
+// 60s: free-tier backends (e.g. Render) can take ~30-50s to wake from sleep.
+export const api = axios.create({ baseURL: API_BASE, timeout: 60000 });
 
 const API_ORIGIN = API_BASE.startsWith("http") ? new URL(API_BASE).origin : "";
 

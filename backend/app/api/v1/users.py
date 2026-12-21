@@ -153,3 +153,48 @@ async def upload_avatar(
     db.commit()
     db.refresh(current_user)
     return current_user
+
+
+# ---------------- notifications ----------------
+
+
+@router.get("/me/notifications")
+def list_notifications(limit: int = 50, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.models import Notification
+
+    rows = db.execute(
+        select(Notification)
+        .where(Notification.user_id == user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(min(limit, 100))
+    ).scalars().all()
+    return [
+        {
+            "id": n.id, "kind": n.kind, "title": n.title, "body": n.body,
+            "link": n.link, "read": n.read_at is not None,
+            "created_at": n.created_at.isoformat() if n.created_at else None,
+        }
+        for n in rows
+    ]
+
+
+@router.post("/me/notifications/read-all", status_code=status.HTTP_204_NO_CONTENT)
+def read_all_notifications(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.models import Notification
+
+    db.execute(
+        update(Notification)
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .values(read_at=datetime.now(timezone.utc))
+    )
+    db.commit()
+
+
+@router.post("/me/notifications/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT)
+def read_notification(notification_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.models import Notification
+
+    n = db.get(Notification, notification_id)
+    if n and n.user_id == user.id and n.read_at is None:
+        n.read_at = datetime.now(timezone.utc)
+        db.commit()

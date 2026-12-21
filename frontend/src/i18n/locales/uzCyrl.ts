@@ -64,7 +64,9 @@ export const uzCyrl: Translation = {
     "settings": "Созламалар",
     "emergency": "Фавқулодда",
     "geoData": "Геома’лумотлар",
-    "menu": "Меню"
+    "menu": "Меню",
+    "incidents": "Ҳодисалар",
+    "notifications": "Билдиришномалар"
   },
   "authLayout": {
     "heading": "Хавфсизроқ жамоалар,\nақллироқ тизим.",
@@ -627,5 +629,46 @@ export const uzCyrl: Translation = {
     "selectMahalla": "Уй маҳалласини танланг",
     "searchMahalla": "Маҳалла қидирисҳ…",
     "noMahallas": "Маҳаллалар топилмади"
+  },
+  "incident": {
+    "newMessage": "Ҳодиса ҳақида хабар",
+    "myMessages": "Менинг хабарларим",
+    "queueTitle": "Ҳодисалар ва янгиликлар",
+    "pendingWarning": "Хабарингиз ходим текширгунча тасдиқланган ҳисобланмайди. Ҳаётга хавф бўлса, 112 рақамига қўншироқ қилинг.",
+    "title": "Сарлавҳа",
+    "photos": "фото",
+    "send": "Юбориш",
+    "submitted": "Хабар текширувга юборилди",
+    "comments": "Изоҳлар",
+    "addComment": "Изоҳ қўшиш…",
+    "internal": "Хизматий",
+    "complain": "Шикоят қилиш",
+    "complainSend": "Шикоятни юбориш",
+    "complaintSent": "Шикоят модерацияга юборилди",
+    "startReview": "Текширувни бошлаш",
+    "escalate": "Админга узатиш",
+    "markFalse": "Ёлғон деб белгилатиш",
+    "falseReason": "Сабаб",
+    "falseReasonPrompt": "Сабаб коди (UNVERIFIED, BAD_LOCATION, FAKE_MEDIA, DUPLICATE, MISLEADING, KNOWINGLY_FALSE, OTHER)",
+    "archive": "Архивга",
+    "archiveConfirm": "Материални архивга ўтказилсинми?"
+  },
+  "incidentStatus": {
+    "PENDING": "Кутилмоқда",
+    "RAW": "Хом",
+    "ANALYZED": "Таҳлил қилинган",
+    "PENDING_REVIEW": "Текширувда",
+    "UNDER_REVIEW": "Кўриб чиқилмоқда",
+    "VERIFIED": "Тасдиқланган",
+    "REJECTED": "Рад этилган",
+    "FALSE_INFORMATION": "Ёлғон маълумот",
+    "ARCHIVED": "Архивда"
+  },
+  "complaintReason": {
+    "MAYBE_FALSE": "Эҳтимол ёлғон",
+    "BAD_LOCATION": "Нотўғри жойлашув",
+    "DUPLICATE": "Такрор",
+    "INAPPROPRIATE": "Нотўғри контент",
+    "OTHER": "Бошқа"
   }
 };

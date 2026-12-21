@@ -404,7 +404,7 @@ export function MapPage() {
   const [markers, setMarkers] = useState<PublicReportMarker[]>([]);
   const [bounds, setBounds] = useState<L.LatLngBoundsExpression | null>(null);
 
-  const [boundaryMode, setBoundaryMode] = useState<"none" | "districts" | "regions" | "risk">("districts");
+  const [boundaryMode, setBoundaryMode] = useState<"none" | "districts" | "regions" | "risk">("risk");
   const [showMahallas, setShowMahallas] = useState(true);
   const [showReports, setShowReports] = useState(true);
   const [showPois, setShowPois] = useState(true);
@@ -413,6 +413,7 @@ export function MapPage() {
   const [newsItems, setNewsItems] = useState<NewsPublic[]>([]);
   const [riskDays, setRiskDays] = useState<number | null>(30);
   const [riskById, setRiskById] = useState<Record<string, DistrictRiskItem>>({});
+  const [riskVersion, setRiskVersion] = useState(0);
   const [pois, setPois] = useState<MapPoi[]>([]);
   const [sosEvents, setSosEvents] = useState<SosMapEvent[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -462,9 +463,10 @@ export function MapPage() {
         const map: Record<string, DistrictRiskItem> = {};
         for (const it of r.data.items) map[it.feature_id] = it;
         setRiskById(map);
+        setRiskVersion((v) => v + 1);
       })
-      .catch(() => {});
-  }, [riskDays, boundaryMode]);
+      .catch(() => setRiskVersion((v) => v + 1)); // backend down -> all districts stay GRAY, never hidden
+  }, [riskDays]);
 
   useEffect(() => {
     if (!showNews) { setNewsItems([]); return; }
@@ -671,10 +673,11 @@ export function MapPage() {
       const level = riskById[sid]?.level ?? "GRAY";
       return {
         fillColor: COLOR[level] ?? COLOR.GRAY,
-        fillOpacity: level === "GRAY" ? 0.08 : 0.38,
-        color: "#0f172a",
-        weight: 1,
-        opacity: 0.9,
+        // GRAY must stay clearly visible — spec: insufficient data is a color, not transparency
+        fillOpacity: level === "GRAY" ? 0.38 : 0.48,
+        color: "#0b1220",
+        weight: 1.4,
+        opacity: 0.95,
       };
     }
     return {
@@ -692,13 +695,19 @@ export function MapPage() {
     layer?.on?.("click", () => onFeatureClick(boundaryKind as "district" | "region", f));
     if (boundaryMode === "risk") {
       const p = f.properties as Record<string, unknown>;
-      const item = riskById[String(p.shapeID ?? "")];
-      (layer as L.Path | undefined)?.bindTooltip?.(
+      const sid = String(p.shapeID ?? "");
+      const item = riskById[sid];
+      const path = layer as L.Path | undefined;
+      path?.bindTooltip?.(
         `${String(p.shapeName ?? "")} — ${item ? `${item.level} · ${item.score}` : "GRAY"}`,
         { sticky: true }
       );
+      // hover highlight
+      const base = styleFn(feature);
+      path?.on?.("mouseover", () => path.setStyle({ ...base, weight: 2.2, fillOpacity: Math.min(0.75, (base.fillOpacity ?? 0.4) + 0.18) }));
+      path?.on?.("mouseout", () => path.setStyle(base));
     }
-  }, [boundaryKind, onFeatureClick, boundaryMode, riskById]);
+  }, [boundaryKind, onFeatureClick, boundaryMode, riskById, styleFn]);
 
   const onEachMahalla = useCallback((feature?: GeoJSON.Feature, layer?: L.Layer) => {
     if (!feature) return;
@@ -731,7 +740,7 @@ export function MapPage() {
         {/* admin boundaries */}
         {boundaryMode !== "none" && boundaryFeatures.length > 0 && (
           <GeoJSON
-            key={`b-${boundaryMode}-${regionFilter}-${districtFilter}`}
+            key={`b-${boundaryMode}-${regionFilter}-${districtFilter}-v${riskVersion}`}
             data={{ type: "FeatureCollection", features: boundaryFeatures } as GeoJSON.GeoJsonObject}
             style={styleFn}
             onEachFeature={onEachBoundary}

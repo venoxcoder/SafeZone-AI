@@ -61,6 +61,11 @@ class NewsOut(BaseModel):
     verified_by_id: Optional[str] = None
     verified_at: Optional[datetime] = None
     reject_reason: Optional[str] = None
+    false_reason: Optional[str] = None
+    source_type: str = "EXTERNAL"
+    author_id: Optional[str] = None
+    author_role: Optional[str] = None
+    photos: list = []
     created_at: datetime
 
 

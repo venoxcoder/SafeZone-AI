@@ -63,6 +63,8 @@ export interface Translation {
     emergency: string;
     geoData: string;
     menu: string;
+    incidents: string;
+    notifications: string;
   };
   authLayout: {
     heading: string;
@@ -589,5 +591,46 @@ export interface Translation {
     selectMahalla: string;
     searchMahalla: string;
     noMahallas: string;
+  };
+  incident: {
+    newMessage: string;
+    myMessages: string;
+    queueTitle: string;
+    pendingWarning: string;
+    title: string;
+    photos: string;
+    send: string;
+    submitted: string;
+    comments: string;
+    addComment: string;
+    internal: string;
+    complain: string;
+    complainSend: string;
+    complaintSent: string;
+    startReview: string;
+    escalate: string;
+    markFalse: string;
+    falseReason: string;
+    falseReasonPrompt: string;
+    archive: string;
+    archiveConfirm: string;
+  };
+  incidentStatus: {
+    PENDING: string;
+    RAW: string;
+    ANALYZED: string;
+    PENDING_REVIEW: string;
+    UNDER_REVIEW: string;
+    VERIFIED: string;
+    REJECTED: string;
+    FALSE_INFORMATION: string;
+    ARCHIVED: string;
+  };
+  complaintReason: {
+    MAYBE_FALSE: string;
+    BAD_LOCATION: string;
+    DUPLICATE: string;
+    INAPPROPRIATE: string;
+    OTHER: string;
   };
 }

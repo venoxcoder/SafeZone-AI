@@ -243,6 +243,11 @@ export interface NewsEventAdmin {
   source_name: string;
   source_url: string | null;
   source_reliability: "LOW" | "MEDIUM" | "HIGH";
+  source_type?: "CITIZEN" | "OFFICER" | "EXTERNAL";
+  author_id?: string | null;
+  author_role?: string | null;
+  photos?: string[];
+  false_reason?: string | null;
   category: string;
   occurred_at: string;
   latitude: number | null;
@@ -250,7 +255,7 @@ export interface NewsEventAdmin {
   district_id: string | null;
   district_name: string | null;
   region_id: string | null;
-  status: "RAW" | "ANALYZED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
+  status: "PENDING" | "RAW" | "ANALYZED" | "PENDING_REVIEW" | "UNDER_REVIEW" | "VERIFIED" | "REJECTED" | "FALSE_INFORMATION" | "ARCHIVED";
   ai_is_safety: boolean | null;
   ai_category: string | null;
   ai_confidence: number | null;
@@ -431,4 +436,46 @@ export interface GeoDatasetInfo {
 export function fmtDate(iso: string, locale: string): string {
   const tag = locale === "uz-Latn-new" ? "uz-Latn" : locale === "uz-Cyrl" ? "uz-Cyrl" : locale;
   return new Date(iso).toLocaleString(tag, { dateStyle: "medium", timeStyle: "short" });
+}
+
+export interface NewsComment {
+  id: string;
+  text: string;
+  is_internal: boolean;
+  author_role: string;
+  author_name: string;
+  created_at: string | null;
+}
+
+export interface NewsComplaint {
+  id: string;
+  news_id: string;
+  news_title: string;
+  news_status: string | null;
+  complainant: string;
+  reason: string;
+  details: string | null;
+  status: string;
+  resolution: string | null;
+  created_at: string | null;
+}
+
+export interface ModerationStats {
+  pending: number;
+  under_review: number;
+  verified: number;
+  rejected: number;
+  false_information: number;
+  archived: number;
+  open_complaints: number;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  read: boolean;
+  created_at: string | null;
 }

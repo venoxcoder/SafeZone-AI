@@ -25,6 +25,7 @@ import { SosPage } from "./pages/SosPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AdminEmergencyPage } from "./pages/admin/AdminEmergencyPage";
 import { AdminGeoPage } from "./pages/admin/AdminGeoPage";
+import { IncidentsPage } from "./pages/IncidentsPage";
 import { useAuth } from "./context/AuthContext";
 import { RoleShell } from "./components/RoleShell";
 import { officerNav } from "./pages/officer/OfficerDashboardPage";
@@ -43,6 +44,15 @@ function MapRoute() {
   return (
     <RoleShell title={t("map.title")} subtitle={t("map.subtitle")} items={citizenNav(t)}>
       <MapPage />
+    </RoleShell>
+  );
+}
+
+function OfficerIncidentsRoute() {
+  const { t } = usePreferences();
+  return (
+    <RoleShell title={t("incident.queueTitle")} subtitle={t("officer.subtitle")} items={officerNav(t)}>
+      <IncidentsPage staff />
     </RoleShell>
   );
 }
@@ -88,6 +98,16 @@ function AnimatedRoutes() {
               </RoleGuard>
             }
           />
+          <Route
+            path="/incidents"
+            element={
+              <RoleGuard roles={["CITIZEN", "OFFICER", "ADMIN"]}>
+                <CitizenShell>
+                  <IncidentsPage />
+                </CitizenShell>
+              </RoleGuard>
+            }
+          />
           {/* Shared report detail — shell adapts to the user's role */}
           <Route path="/reports/:id" element={<ReportDetailShell />} />
           {/* Interactive national map — all roles */}
@@ -107,6 +127,14 @@ function AnimatedRoutes() {
             element={
               <RoleGuard roles={["OFFICER"]}>
                 <TerritoryPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/officer/incidents"
+            element={
+              <RoleGuard roles={["OFFICER", "ADMIN"]}>
+                <OfficerIncidentsRoute />
               </RoleGuard>
             }
           />

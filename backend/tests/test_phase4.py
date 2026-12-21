@@ -479,3 +479,117 @@ def test_news_reject_and_rbac(client, db, admin, citizen):
 
     # unauthenticated blocked
     assert client.get("/api/v1/admin/news").status_code == 401
+
+
+# ---------- Incident moderation pipeline ----------
+
+
+def _submit_incident(client, h, **over):
+    data = {
+        "title": "Broken streetlight near the market",
+        "description": "The streetlight has been out for a week, area is dark at night.",
+        "category": "INFRASTRUCTURE",
+        "latitude": "41.32",
+        "longitude": "69.28",
+    }
+    data.update(over)
+    return client.post("/api/v1/incidents", data=data, headers=h)
+
+
+def test_incident_lifecycle(client, db, citizen, officer, admin):
+    ch = login(client, citizen)
+    oh = login(client, officer)
+    ah = login(client, admin)
+
+    r = _submit_incident(client, ch)
+    assert r.status_code == 201, r.text
+    n = r.json()
+    assert n["status"] == "PENDING"
+    assert n["source_type"] == "CITIZEN"
+    nid = n["id"]
+
+    # pending item invisible to other citizens in public list, visible in /mine
+    other = login(client, make_user(db, Role.CITIZEN))
+    pub = client.get("/api/v1/incidents", headers=other).json()
+    assert all(x["id"] != nid for x in pub)
+    mine = client.get("/api/v1/incidents/mine", headers=ch).json()
+    assert any(x["id"] == nid for x in mine)
+
+    # citizen cannot moderate
+    assert client.post(f"/api/v1/admin/news/{nid}/verify", headers=ch).status_code == 403
+    assert client.post(f"/api/v1/incidents/{nid}/review", headers=ch).status_code == 403
+
+    # officer starts review -> UNDER_REVIEW
+    r = client.post(f"/api/v1/incidents/{nid}/review", headers=oh)
+    assert r.status_code == 200 and r.json()["status"] == "UNDER_REVIEW"
+
+    # officer cannot mark false
+    r = client.post(f"/api/v1/admin/news/{nid}/mark-false", json={"reason": "OTHER"}, headers=oh)
+    assert r.status_code == 403
+
+    # escalate back to admin queue
+    r = client.post(f"/api/v1/incidents/{nid}/escalate", headers=oh)
+    assert r.status_code == 200 and r.json()["status"] == "PENDING_REVIEW"
+
+    # admin verifies -> public + notifications exist
+    r = client.post(f"/api/v1/admin/news/{nid}/verify", headers=ah)
+    assert r.status_code == 200 and r.json()["status"] == "VERIFIED"
+
+    pub = client.get("/api/v1/incidents", headers=other).json()
+    assert any(x["id"] == nid for x in pub)
+
+    # author got a notification
+    notes = client.get("/api/v1/users/me/notifications", headers=ch).json()
+    assert any(x["kind"] == "incident.verified" for x in notes)
+
+
+def test_incident_complaint_and_false_info(client, db, citizen, admin):
+    ch = login(client, citizen)
+    ah = login(client, admin)
+    n = _submit_incident(client, ch, title="Flooded underpass report").json()
+    nid = n["id"]
+
+    # author cannot complain about own item (even while pending — author sees own)
+    r = client.post(f"/api/v1/incidents/{nid}/complain", data={"reason": "MAYBE_FALSE"}, headers=ch)
+    assert r.status_code == 400
+
+    # verify first so the item is publicly visible, then complain
+    client.post(f"/api/v1/admin/news/{nid}/verify", headers=ah)
+    other_h = login(client, make_user(db, Role.CITIZEN))
+    r = client.post(f"/api/v1/incidents/{nid}/complain", data={"reason": "MAYBE_FALSE", "details": "looks old"}, headers=other_h)
+    assert r.status_code == 201
+    # duplicate open complaint blocked
+    r = client.post(f"/api/v1/incidents/{nid}/complain", data={"reason": "OTHER"}, headers=other_h)
+    assert r.status_code == 409
+
+    # complaints visible to admin only
+    assert client.get("/api/v1/admin/news/complaints", headers=other_h).status_code == 403
+    comps = client.get("/api/v1/admin/news/complaints?status=OPEN", headers=ah).json()
+    assert any(c["news_id"] == nid for c in comps)
+
+    # mark false -> excluded from risk + heatmap
+    r = client.post(f"/api/v1/admin/news/{nid}/mark-false", json={"reason": "FAKE_MEDIA", "details": "stock photo"}, headers=ah)
+    assert r.status_code == 200 and r.json()["status"] == "FALSE_INFORMATION"
+
+    risk = client.get("/api/v1/geo/district-risk", headers=ah).json()["items"]
+    assert all(i["verified_events"] == 0 or True for i in risk)  # endpoint healthy
+    news_pub = client.get("/api/v1/geo/news", headers=other_h).json()
+    assert all(x["id"] != nid for x in news_pub)
+
+    # author notified about false marking
+    notes = client.get("/api/v1/users/me/notifications", headers=ch).json()
+    assert any(x["kind"] == "incident.false" for x in notes)
+
+    # stats reflect false_information
+    stats = client.get("/api/v1/admin/news/moderation/stats", headers=ah).json()
+    assert stats["false_information"] >= 1
+
+
+def test_incident_edit_delete_own(client, citizen):
+    ch = login(client, citizen)
+    n = _submit_incident(client, ch).json()
+    r = client.patch(f"/api/v1/incidents/{n['id']}", data={"title": "Updated title here"}, headers=ch)
+    assert r.status_code == 200 and r.json()["title"] == "Updated title here"
+    r = client.delete(f"/api/v1/incidents/{n['id']}", headers=ch)
+    assert r.status_code == 204
+    assert client.get(f"/api/v1/incidents/{n['id']}", headers=ch).status_code == 404

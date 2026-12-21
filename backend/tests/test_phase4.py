@@ -399,3 +399,20 @@ def test_sos_map_events_staff_only(client, db, citizen, officer, admin):
         assert e["latitude"] == 41.4
         # no citizen identity leaked on the map payload
         assert "user_id" not in e and "user_name" not in e
+
+
+def test_map_stats(client, db, citizen, admin):
+    ch = login(client, citizen)
+    ah = login(client, admin)
+    _make_report(db, citizen)
+    client.post("/api/v1/sos/events", json={"description": "s"}, headers=ch)
+
+    r = client.get("/api/v1/geo/map-stats", headers=ch)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["reports_total"] >= 1
+    assert "sos_open" not in d  # citizens don't get SOS counts
+
+    r = client.get("/api/v1/geo/map-stats", headers=ah)
+    assert r.status_code == 200
+    assert r.json()["sos_open"] >= 1

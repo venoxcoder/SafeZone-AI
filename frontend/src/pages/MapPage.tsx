@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  CircleMarker,
   GeoJSON,
   MapContainer,
   Marker,
@@ -23,11 +22,13 @@ import type {
   MahallaDetail,
   MahallaGeoJSON,
   MapPoi,
+  MapStats,
   MarkersResponse,
   PublicReportMarker,
   SosMapEvent,
 } from "../types";
 import { CategoryLabel, StatusBadge } from "../components/Badges";
+import { MarkerClusterLayer } from "../components/MarkerClusterLayer";
 
 const UZ_CENTER: [number, number] = [41.3, 64.5];
 const UZ_ZOOM = 6;
@@ -340,8 +341,11 @@ export function MapPage() {
   const [searchQ, setSearchQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [assessmentLayer, setAssessmentLayer] = useState<"ai" | "officer" | "official">("ai");
-  const [catFilter, setCatFilter] = useState("");
+  const [activeCats, setActiveCats] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [stats, setStats] = useState<MapStats | null>(null);
   const [regionFilter, setRegionFilter] = useState("");
   const [districtFilter, setDistrictFilter] = useState("");
 
@@ -364,6 +368,7 @@ export function MapPage() {
       if (r.data.features.length) setMahallaGeo(r.data);
     }).catch(() => {});
     api.get<MapPoi[]>("/geo/pois").then((r) => setPois(r.data)).catch(() => {});
+    api.get<MapStats>("/geo/map-stats").then((r) => setStats(r.data)).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -389,12 +394,9 @@ export function MapPage() {
 
   useEffect(() => {
     if (!showReports) { setMarkers([]); return; }
-    const params: Record<string, string | number> = { limit: 1000 };
-    if (catFilter) params.category = catFilter;
-    if (statusFilter) params.status = statusFilter;
-    api.get<MarkersResponse>("/reports/markers", { params })
+    api.get<MarkersResponse>("/reports/markers", { params: { limit: 1000 } })
       .then((r) => setMarkers(r.data.items)).catch(() => {});
-  }, [showReports, catFilter, statusFilter]);
+  }, [showReports]);
 
   const regions = boundaries?.regions.features ?? [];
   const districts = useMemo(
@@ -403,7 +405,21 @@ export function MapPage() {
   );
   const regionNames = useMemo(() => [...new Set(regions.map((r) => r.properties.shapeName).filter(Boolean))].sort() as string[], [regions]);
 
-  const filteredMarkers = markers;
+  const filteredMarkers = useMemo(() => {
+    const from = dateFrom ? new Date(dateFrom + "T00:00:00").getTime() : null;
+    const to = dateTo ? new Date(dateTo + "T23:59:59").getTime() : null;
+    return markers.filter((r) => {
+      if (activeCats.length && !activeCats.includes(r.category)) return false;
+      if (statusFilter && r.status !== statusFilter) return false;
+      if (from != null || to != null) {
+        const ts = r.created_at ? new Date(r.created_at).getTime() : null;
+        if (ts == null) return false;
+        if (from != null && ts < from) return false;
+        if (to != null && ts > to) return false;
+      }
+      return true;
+    });
+  }, [markers, activeCats, statusFilter, dateFrom, dateTo]);
 
   /* ---------- map search ---------- */
   interface SearchHit {
@@ -617,22 +633,19 @@ export function MapPage() {
           />
         )}
 
-        {/* report markers */}
-        {showReports && filteredMarkers.map((r) =>
-          r.latitude != null && r.longitude != null ? (
-            <CircleMarker
-              key={r.id}
-              center={[r.latitude, r.longitude]}
-              radius={7}
-              pathOptions={{
-                color: "#fff",
-                weight: 1.5,
-                fillColor: CATEGORY_COLORS[r.category] ?? CATEGORY_COLORS.OTHER,
-                fillOpacity: 0.9,
-              }}
-              eventHandlers={{ click: () => setSelection({ kind: "report", id: r.id, name: r.report_number, marker: r }) }}
-            />
-          ) : null
+        {/* report markers — clustered at low zoom */}
+        {showReports && filteredMarkers.length > 0 && (
+          <MarkerClusterLayer
+            points={filteredMarkers
+              .filter((r) => r.latitude != null && r.longitude != null)
+              .map((r) => ({
+                id: r.id,
+                lat: r.latitude!,
+                lon: r.longitude!,
+                color: CATEGORY_COLORS[r.category] ?? CATEGORY_COLORS.OTHER,
+                onClick: () => setSelection({ kind: "report", id: r.id, name: r.report_number, marker: r }),
+              }))}
+          />
         )}
 
         {/* verified public facilities (admin-managed) */}
@@ -665,10 +678,28 @@ export function MapPage() {
         <FullscreenControl active={isFullscreen} onToggle={toggleFullscreen} />
       </MapContainer>
 
+      {/* ---- live stats strip (real DB counts) ---- */}
+      {stats && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-[900] flex -translate-x-1/2 gap-1.5 overflow-x-auto rounded-full border border-white/40 bg-white/85 px-2 py-1 shadow backdrop-blur-md dark:border-white/10 dark:bg-slate-900/85 max-md:max-w-[calc(100vw-6rem)]">
+          {[
+            { label: t("map.statObjects"), value: stats.reports_total + stats.pois_total, color: "#1677ff" },
+            { label: t("map.statNew"), value: stats.reports_by_status.NEW ?? 0, color: "#eab308" },
+            { label: t("map.statInProgress"), value: (stats.reports_by_status.ASSIGNED ?? 0) + (stats.reports_by_status.IN_PROGRESS ?? 0), color: "#3b82f6" },
+            { label: t("map.statResolved"), value: stats.reports_resolved, color: "#16a34a" },
+            ...(stats.sos_open != null ? [{ label: t("map.statSos"), value: stats.sos_open, color: "#dc2626" }] : []),
+          ].map((s) => (
+            <span key={s.label} className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />
+              {s.value} {s.label}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* ---- left control panel ---- */}
-      <div className="pointer-events-none absolute left-3 top-3 z-[900] flex max-w-[calc(100%-6rem)] flex-col gap-2 md:max-w-xs">
+      <div className="pointer-events-none absolute left-3 top-3 z-[900] flex max-w-[calc(100%-6rem)] flex-col gap-2 md:max-w-xs max-md:inset-x-3 max-md:top-auto max-md:bottom-3">
         {filtersOpen ? (
-          <div className="pointer-events-auto w-64 space-y-2 rounded-2xl border border-white/40 bg-white/90 p-3 shadow-xl backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90">
+          <div className="pointer-events-auto w-64 max-h-[70vh] space-y-2 overflow-y-auto rounded-2xl border border-white/40 bg-white/90 p-3 shadow-xl backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90 max-md:w-full">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{t("map.layers")}</span>
               <button onClick={() => setFiltersOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
@@ -762,15 +793,38 @@ export function MapPage() {
               </>
             )}
 
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase text-slate-500">{t("map.filterCategory")}</div>
+              <div className="flex flex-wrap gap-1">
+                <button
+                  onClick={() => setActiveCats([])}
+                  className={`pressable rounded-full px-2 py-0.5 text-[11px] font-semibold ${activeCats.length === 0 ? "bg-navy-600 text-white" : "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300"}`}
+                >{t("common.all")}</button>
+                {Object.keys(CATEGORY_COLORS).map((c) => {
+                  const on = activeCats.includes(c);
+                  return (
+                    <button
+                      key={c}
+                      onClick={() => setActiveCats(on ? activeCats.filter((x) => x !== c) : [...activeCats, c])}
+                      className={`pressable flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? "text-white" : "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300"}`}
+                      style={on ? { background: CATEGORY_COLORS[c] } : undefined}
+                    >
+                      <span className="inline-block h-2 w-2 rounded-full" style={{ background: on ? "#fff" : CATEGORY_COLORS[c] }} />
+                      {t(`reports.categories.${c}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
-              <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className={inputCls + " !py-1 text-xs"}>
-                <option value="">{t("map.filterCategory")}: {t("common.all")}</option>
-                {Object.keys(CATEGORY_COLORS).map((c) => <option key={c} value={c}>{t(`reports.categories.${c}`)}</option>)}
-              </select>
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputCls + " !py-1 text-xs"}>
                 <option value="">{t("map.filterStatus")}: {t("common.all")}</option>
                 {["NEW", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "CLOSED"].map((s) => <option key={s} value={s}>{t(`reports.statuses.${s}`)}</option>)}
               </select>
+              <div className="grid grid-cols-2 gap-1">
+                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className={inputCls + " !py-1 text-[11px]"} title={t("map.filterFrom")} />
+                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className={inputCls + " !py-1 text-[11px]"} title={t("map.filterTo")} />
+              </div>
             </div>
 
             {role === "CITIZEN" && (
@@ -897,6 +951,9 @@ function ReportPeek({ selection, onClose }: { selection: Selection; onClose: () 
         <button onClick={onClose} className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
       </div>
       {r?.created_at && <p className="mt-1 text-[11px] text-slate-400">{fmtDate(r.created_at, locale)}</p>}
+      {r?.latitude != null && r?.longitude != null && (
+        <p className="mt-0.5 font-mono text-[11px] text-slate-400">{r.latitude.toFixed(5)}, {r.longitude.toFixed(5)}</p>
+      )}
       <p className="mt-2 text-xs text-slate-500">{t("map.dataNote")}</p>
       <Link to={`/reports/${selection.id}`} className={`${btnSecondaryCls} mt-3 block text-center text-sm`}>{t("map.viewDetails")}</Link>
     </div>
@@ -918,6 +975,7 @@ function PoiPeek({ selection, onClose }: { selection: Selection; onClose: () => 
         </div>
         <button onClick={onClose} className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
       </div>
+      <p className="mt-0.5 font-mono text-[11px] text-slate-400">{p.latitude.toFixed(5)}, {p.longitude.toFixed(5)}</p>
       {p.address && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{p.address}</p>}
       {p.phone && (
         <a href={`tel:${p.phone}`} className={`${btnSecondaryCls} mt-2 block text-center text-sm`}>
@@ -949,6 +1007,7 @@ function SosPeek({ selection, onClose }: { selection: Selection; onClose: () => 
         </div>
         <button onClick={onClose} className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
       </div>
+      <p className="mt-0.5 font-mono text-[11px] text-slate-400">{e.latitude.toFixed(5)}, {e.longitude.toFixed(5)}</p>
       {e.category && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{e.category}</p>}
       {e.description && <p className="mt-1 text-xs text-slate-500">{e.description}</p>}
       {e.accuracy != null && <p className="mt-1 text-[11px] text-slate-400">±{Math.round(e.accuracy)} m</p>}

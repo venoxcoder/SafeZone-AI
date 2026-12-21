@@ -205,6 +205,16 @@ export interface MapPoi {
   created_at: string;
 }
 
+export interface MapStats {
+  reports_total: number;
+  reports_open: number;
+  reports_resolved: number;
+  reports_by_category: Record<string, number>;
+  reports_by_status: Record<string, number>;
+  pois_total: number;
+  sos_open?: number;
+}
+
 export interface SosMapEvent {
   id: string;
   kind: "CITIZEN_SOS" | "OFFICER_BACKUP";

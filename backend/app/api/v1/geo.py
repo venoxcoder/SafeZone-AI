@@ -8,7 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -90,3 +90,46 @@ def list_pois(
     if category:
         qy = qy.where(MapPoi.category == category)
     return db.execute(qy.limit(2000)).scalars().all()
+
+
+@router.get("/map-stats")
+def map_stats(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Real counts for the map dashboard widgets — computed from DB records."""
+    from app.models import EmergencyEvent, EmergencyStatus
+
+    reports = db.execute(
+        select(Report.status, func.count(Report.id))
+        .where(Report.latitude.isnot(None), Report.longitude.isnot(None))
+        .group_by(Report.status)
+    ).all()
+    by_status = {s.value: c for s, c in reports}
+    open_statuses = {"NEW", "ASSIGNED", "IN_PROGRESS"}
+    open_count = sum(c for s, c in by_status.items() if s in open_statuses)
+    resolved_count = sum(c for s, c in by_status.items() if s in {"RESOLVED", "CLOSED"})
+
+    by_cat = db.execute(
+        select(Report.category, func.count(Report.id))
+        .where(Report.latitude.isnot(None), Report.longitude.isnot(None))
+        .group_by(Report.category)
+    ).all()
+
+    pois = db.execute(
+        select(func.count(MapPoi.id)).where(MapPoi.is_active == True)  # noqa: E712
+    ).scalar_one()
+
+    out = {
+        "reports_total": sum(by_status.values()),
+        "reports_open": open_count,
+        "reports_resolved": resolved_count,
+        "reports_by_category": {c.value: n for c, n in by_cat},
+        "reports_by_status": by_status,
+        "pois_total": pois,
+    }
+    if user.role in ("ADMIN", "OFFICER"):
+        sos_open = db.execute(
+            select(func.count(EmergencyEvent.id)).where(
+                EmergencyEvent.status.in_([EmergencyStatus.CREATED, EmergencyStatus.SENT])
+            )
+        ).scalar_one()
+        out["sos_open"] = sos_open
+    return out

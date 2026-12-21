@@ -3,29 +3,30 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-navy-50: #eef3fb;
-  --color-navy-100: #d9e4f5;
-  --color-navy-200: #b3c9ea;
-  --color-navy-300: #84a6da;
-  --color-navy-400: #4f7cc4;
-  --color-navy-500: #2f5cb0;
-  --color-navy-600: #1e4590;
-  --color-navy-700: #173a78;
-  --color-navy-800: #0f2a5c;
-  --color-navy-900: #0a1f42;
-  --color-navy-950: #071631;
+  --color-navy-50: #f3f6fc;
+  --color-navy-100: #e3eaf7;
+  --color-navy-200: #c7d4ec;
+  --color-navy-300: #a6b8d3;
+  --color-navy-400: #6e93cc;
+  --color-navy-500: #1677ff;
+  --color-navy-600: #0f66d9;
+  --color-navy-700: #0b4fa8;
+  --color-navy-800: #142747;
+  --color-navy-900: #101f3b;
+  --color-navy-950: #0b1730;
 }
 
 body {
   @apply text-slate-800 antialiased;
-  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
-  background: linear-gradient(180deg, #f2f7ff 0%, #e6effb 45%, #f6faff 100%);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  background: linear-gradient(180deg, #f3f6fc 0%, #e8eef9 45%, #f8faff 100%);
   background-attachment: fixed;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 .dark body {
   @apply text-slate-100;
-  background: linear-gradient(180deg, #071631 0%, #0a1f42 55%, #040c1d 100%);
+  background: linear-gradient(180deg, #0b1730 0%, #101f3b 55%, #060f22 100%);
   background-attachment: fixed;
 }
 

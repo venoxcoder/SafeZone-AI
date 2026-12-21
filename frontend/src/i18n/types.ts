@@ -413,6 +413,13 @@ export interface Translation {
     allDistricts: string;
     filterCategory: string;
     filterStatus: string;
+    filterFrom: string;
+    filterTo: string;
+    statObjects: string;
+    statNew: string;
+    statInProgress: string;
+    statResolved: string;
+    statSos: string;
     reportHere: string;
     reportHereHint: string;
     cancelPick: string;

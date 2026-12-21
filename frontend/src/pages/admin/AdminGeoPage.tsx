@@ -4,7 +4,7 @@ import { Card, TableShell, Td, Th } from "../../components/StatCard";
 import { Modal } from "../../components/Modal";
 import { usePreferences } from "../../context/PreferencesContext";
 import { fmtDate } from "../../types";
-import type { District, MahallaContact } from "../../types";
+import type { District, MahallaContact, MapPoi } from "../../types";
 import { adminNav } from "./AdminUsersPage";
 import { RoleShell } from "../../components/RoleShell";
 
@@ -68,7 +68,12 @@ function ColorDot({ color }: { color: string | null }) {
 
 export function AdminGeoPage() {
   const { t, locale } = usePreferences();
-  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments">("mahallas");
+  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments" | "pois">("mahallas");
+  const [pois, setPois] = useState<MapPoi[]>([]);
+  const [poiForm, setPoiForm] = useState({ name: "", category: "OTHER", latitude: "", longitude: "", address: "", phone: "", description: "", is_active: true });
+  const [editingPoi, setEditingPoi] = useState<MapPoi | null>(null);
+  const [poiOpen, setPoiOpen] = useState(false);
+  const [poiSaving, setPoiSaving] = useState(false);
   const [mahallas, setMahallas] = useState<MahallaAdmin[]>([]);
   const [districts, setDistricts] = useState<District[]>([]);
   const [q, setQ] = useState("");
@@ -97,7 +102,54 @@ export function AdminGeoPage() {
       if (assessFilter) params.status = assessFilter;
       api.get<Assessment[]>("/admin/assessments", { params }).then((r) => setAssessments(r.data)).catch(() => {});
     }
+    if (tab === "pois") {
+      api.get<MapPoi[]>("/admin/pois", { params: { include_inactive: "true" } }).then((r) => setPois(r.data)).catch(() => {});
+    }
   }, [tab, assessFilter]);
+
+  const openPoiCreate = () => {
+    setEditingPoi(null);
+    setPoiForm({ name: "", category: "OTHER", latitude: "", longitude: "", address: "", phone: "", description: "", is_active: true });
+    setPoiOpen(true);
+  };
+  const openPoiEdit = (p: MapPoi) => {
+    setEditingPoi(p);
+    setPoiForm({
+      name: p.name, category: p.category,
+      latitude: String(p.latitude), longitude: String(p.longitude),
+      address: p.address ?? "", phone: p.phone ?? "", description: p.description ?? "",
+      is_active: p.is_active,
+    });
+    setPoiOpen(true);
+  };
+  const savePoi = async () => {
+    setPoiSaving(true);
+    const body = {
+      name: poiForm.name,
+      category: poiForm.category,
+      latitude: Number(poiForm.latitude),
+      longitude: Number(poiForm.longitude),
+      address: poiForm.address || null,
+      phone: poiForm.phone || null,
+      description: poiForm.description || null,
+      is_active: poiForm.is_active,
+    };
+    try {
+      if (editingPoi) await api.patch(`/admin/pois/${editingPoi.id}`, body);
+      else await api.post("/admin/pois", body);
+      setPoiOpen(false); setMsg(t("profile.profileSaved"));
+      api.get<MapPoi[]>("/admin/pois", { params: { include_inactive: "true" } }).then((r) => setPois(r.data));
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    } finally {
+      setPoiSaving(false);
+    }
+  };
+  const deletePoi = async (id: string) => {
+    if (!confirm(t("common.delete") + "?")) return;
+    await api.delete(`/admin/pois/${id}`);
+    api.get<MapPoi[]>("/admin/pois", { params: { include_inactive: "true" } }).then((r) => setPois(r.data));
+  };
 
   const openDetail = async (id: string) => {
     const { data } = await api.get<MahallaAdmin>(`/admin/mahallas/${id}`);
@@ -179,13 +231,13 @@ export function AdminGeoPage() {
     <RoleShell title={t("nav.geoData")} subtitle={t("admin.mahallasTitle")} items={items}>
       <div className="space-y-4">
         <div className="flex gap-2">
-          {(["mahallas", "discrepancies", "assessments"] as const).map((k) => (
+          {(["mahallas", "discrepancies", "assessments", "pois"] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
               className={`pressable rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === k ? "bg-navy-700 text-white" : "border border-slate-300 bg-white/70 text-slate-600 dark:border-white/20 dark:bg-white/5 dark:text-slate-300"}`}
             >
-              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : t("admin.assessmentHistory")}
+              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : k === "assessments" ? t("admin.assessmentHistory") : t("admin.poisTitle")}
             </button>
           ))}
         </div>
@@ -317,7 +369,85 @@ export function AdminGeoPage() {
             </TableShell>
           </Card>
         )}
+
+        {tab === "pois" && (
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-xs text-slate-500">{t("map.layerPois")}</p>
+              <button onClick={openPoiCreate} className={btnCls}>{t("admin.addPoi")}</button>
+            </div>
+            {pois.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-400">{t("common.noData")}</p>
+            ) : (
+              <TableShell>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-white/10">
+                      <Th>{t("admin.poiName")}</Th>
+                      <Th>{t("common.category")}</Th>
+                      <Th>{t("admin.latitude")}</Th>
+                      <Th>{t("admin.longitude")}</Th>
+                      <Th>{t("admin.phone")}</Th>
+                      <Th>{t("admin.accountStatus")}</Th>
+                      <Th>{t("common.actions")}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pois.map((p) => (
+                      <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/5">
+                        <Td className="font-medium">{p.name}<div className="text-xs text-slate-400">{p.address}</div></Td>
+                        <Td className="text-xs">{t(`map.poiCategories.${p.category}`)}</Td>
+                        <Td className="font-mono text-xs">{p.latitude.toFixed(4)}</Td>
+                        <Td className="font-mono text-xs">{p.longitude.toFixed(4)}</Td>
+                        <Td className="text-xs">{p.phone ?? "—"}</Td>
+                        <Td><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${p.is_active ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" : "bg-slate-200 text-slate-500 dark:bg-white/10"}`}>{p.is_active ? t("admin.active") : t("admin.inactive")}</span></Td>
+                        <Td>
+                          <div className="flex gap-1.5">
+                            <button onClick={() => openPoiEdit(p)} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-white/20">{t("common.edit")}</button>
+                            <button onClick={() => deletePoi(p.id)} className="rounded-lg border border-red-300 px-2.5 py-1 text-xs text-red-600 dark:border-red-800">{t("common.delete")}</button>
+                          </div>
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+            )}
+          </Card>
+        )}
       </div>
+
+      {poiOpen && (
+        <Modal onClose={() => setPoiOpen(false)} title={editingPoi ? t("admin.editPoi") : t("admin.addPoi")} wide>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.poiName")}</span>
+              <input value={poiForm.name} onChange={(e) => setPoiForm({ ...poiForm, name: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("common.category")}</span>
+              <select value={poiForm.category} onChange={(e) => setPoiForm({ ...poiForm, category: e.target.value })} className={inputCls}>
+                {Object.keys({ HOSPITAL: 1, SCHOOL: 1, POLICE_POST: 1, FIRE_STATION: 1, MARKET: 1, TRANSPORT: 1, CULTURE: 1, OTHER: 1 }).map((c) => (
+                  <option key={c} value={c}>{t(`map.poiCategories.${c}`)}</option>
+                ))}
+              </select></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.latitude")}</span>
+              <input value={poiForm.latitude} onChange={(e) => setPoiForm({ ...poiForm, latitude: e.target.value })} inputMode="decimal" className={inputCls} placeholder="41.3111" /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.longitude")}</span>
+              <input value={poiForm.longitude} onChange={(e) => setPoiForm({ ...poiForm, longitude: e.target.value })} inputMode="decimal" className={inputCls} placeholder="69.2797" /></label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("admin.contactAddress")}</span>
+              <input value={poiForm.address} onChange={(e) => setPoiForm({ ...poiForm, address: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("admin.phone")}</span>
+              <input value={poiForm.phone} onChange={(e) => setPoiForm({ ...poiForm, phone: e.target.value })} className={inputCls} /></label>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm">
+              <input type="checkbox" checked={poiForm.is_active} onChange={(e) => setPoiForm({ ...poiForm, is_active: e.target.checked })} />
+              {t("admin.active")}
+            </label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("map.description")}</span>
+              <textarea value={poiForm.description} onChange={(e) => setPoiForm({ ...poiForm, description: e.target.value })} rows={2} className={inputCls} /></label>
+          </div>
+          <button onClick={savePoi} disabled={poiSaving || !poiForm.name || !poiForm.latitude || !poiForm.longitude} className={`${btnCls} mt-4`}>
+            {poiSaving ? "…" : t("common.save")}
+          </button>
+        </Modal>
+      )}
 
       {/* detail drawer */}
       {detail && !editOpen && (

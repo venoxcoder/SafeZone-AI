@@ -10,6 +10,7 @@ from app.models.mahalla import (
     TerritoryColor,
 )
 from app.models.officer import OfficerProfile
+from app.models.poi import MapPoi, POI_CATEGORIES
 from app.models.report import (
     InternalNote,
     Priority,
@@ -33,7 +34,9 @@ __all__ = [
     "InternalNote",
     "Mahalla",
     "MahallaContact",
+    "MapPoi",
     "OfficerProfile",
+    "POI_CATEGORIES",
     "Priority",
     "Report",
     "ReportAssignment",

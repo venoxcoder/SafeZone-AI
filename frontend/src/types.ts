@@ -192,6 +192,31 @@ export interface MarkersResponse {
   total: number;
 }
 
+export interface MapPoi {
+  id: string;
+  name: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+  phone: string | null;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SosMapEvent {
+  id: string;
+  kind: "CITIZEN_SOS" | "OFFICER_BACKUP";
+  category: string | null;
+  description: string | null;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  status: "CREATED" | "SENT" | "ACKNOWLEDGED" | "CLOSED";
+  created_at: string | null;
+}
+
 export interface MahallaGeoProperties {
   id: string;
   name: string;

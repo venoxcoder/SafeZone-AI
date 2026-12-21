@@ -22,8 +22,10 @@ import type {
   LocationContext,
   MahallaDetail,
   MahallaGeoJSON,
+  MapPoi,
   MarkersResponse,
   PublicReportMarker,
+  SosMapEvent,
 } from "../types";
 import { CategoryLabel, StatusBadge } from "../components/Badges";
 
@@ -41,6 +43,23 @@ const CATEGORY_COLORS: Record<string, string> = {
   MEDICAL: "#ef4444", FIRE: "#f97316", CRIME: "#8b5cf6", TRAFFIC: "#eab308",
   HAZMAT: "#14b8a6", OTHER: "#64748b",
 };
+const POI_COLORS: Record<string, string> = {
+  HOSPITAL: "#ef4444", SCHOOL: "#3b82f6", POLICE_POST: "#1d4ed8",
+  FIRE_STATION: "#f97316", MARKET: "#22c55e", TRANSPORT: "#8b5cf6",
+  CULTURE: "#ec4899", OTHER: "#64748b",
+};
+const poiIcon = (category: string) => L.divIcon({
+  className: "",
+  html: `<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${POI_COLORS[category] ?? POI_COLORS.OTHER};border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>`,
+  iconSize: [26, 26],
+  iconAnchor: [13, 26],
+});
+const sosIcon = L.divIcon({
+  className: "",
+  html: `<div style="width:20px;height:20px;border-radius:50%;background:#dc2626;border:3px solid #fff;box-shadow:0 0 0 4px rgba(220,38,38,.35),0 2px 8px rgba(0,0,0,.4)"></div>`,
+  iconSize: [20, 20],
+  iconAnchor: [10, 10],
+});
 
 function colorOf(props: Record<string, unknown>, layer: string): string {
   const key = layer === "ai" ? "ai_color" : layer === "officer" ? "officer_color" : "official_color";
@@ -74,6 +93,24 @@ function LocateControl({ onLocate, locating }: { onLocate: () => void; locating:
       <svg viewBox="0 0 24 24" className={`h-5 w-5 text-navy-700 ${locating ? "animate-pulse" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
         <circle cx="12" cy="12" r="8" />
+      </svg>
+    </button>
+  );
+}
+
+function FullscreenControl({ active, onToggle }: { active: boolean; onToggle: () => void }) {
+  return (
+    <button
+      onClick={onToggle}
+      className="absolute right-3 top-28 z-[1000] flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-lg ring-1 ring-slate-200 transition hover:bg-slate-50 dark:bg-slate-800 dark:ring-white/10"
+      title={active ? "Exit fullscreen" : "Fullscreen"}
+    >
+      <svg viewBox="0 0 24 24" className="h-5 w-5 text-navy-700" fill="none" stroke="currentColor" strokeWidth="2">
+        {active ? (
+          <path d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3" />
+        ) : (
+          <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" />
+        )}
       </svg>
     </button>
   );
@@ -163,12 +200,14 @@ function PointReportForm({
 /* ---------- selected-territory panel ---------- */
 
 interface Selection {
-  kind: "district" | "region" | "mahalla" | "report";
+  kind: "district" | "region" | "mahalla" | "report" | "poi" | "sos";
   id: string;
   name: string;
   region?: string | null;
   district?: string | null;
   marker?: PublicReportMarker;
+  poi?: MapPoi;
+  sos?: SosMapEvent;
 }
 
 function TerritoryPanel({ selection, role, onClose }: {
@@ -293,6 +332,13 @@ export function MapPage() {
   const [boundaryMode, setBoundaryMode] = useState<"none" | "districts" | "regions">("districts");
   const [showMahallas, setShowMahallas] = useState(true);
   const [showReports, setShowReports] = useState(true);
+  const [showPois, setShowPois] = useState(true);
+  const [showSos, setShowSos] = useState(true);
+  const [pois, setPois] = useState<MapPoi[]>([]);
+  const [sosEvents, setSosEvents] = useState<SosMapEvent[]>([]);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [searchQ, setSearchQ] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [assessmentLayer, setAssessmentLayer] = useState<"ai" | "officer" | "official">("ai");
   const [catFilter, setCatFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -309,6 +355,7 @@ export function MapPage() {
   const [locationCtx, setLocationCtx] = useState<LocationContext | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(true);
   const mapRef = useRef<L.Map | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   /* ---------- data ---------- */
   useEffect(() => {
@@ -316,6 +363,28 @@ export function MapPage() {
     api.get<MahallaGeoJSON>("/mahallas/geojson").then((r) => {
       if (r.data.features.length) setMahallaGeo(r.data);
     }).catch(() => {});
+    api.get<MapPoi[]>("/geo/pois").then((r) => setPois(r.data)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (role === "ADMIN" || role === "OFFICER") {
+      api.get<SosMapEvent[]>("/sos/map-events").then((r) => setSosEvents(r.data)).catch(() => {});
+    }
+  }, [role]);
+
+  /* ---------- fullscreen ---------- */
+  useEffect(() => {
+    const onFs = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+      setTimeout(() => mapRef.current?.invalidateSize(), 120);
+    };
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else wrapRef.current?.requestFullscreen?.().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -335,6 +404,83 @@ export function MapPage() {
   const regionNames = useMemo(() => [...new Set(regions.map((r) => r.properties.shapeName).filter(Boolean))].sort() as string[], [regions]);
 
   const filteredMarkers = markers;
+
+  /* ---------- map search ---------- */
+  interface SearchHit {
+    key: string;
+    label: string;
+    sub: string;
+    bounds?: L.LatLngBoundsExpression;
+    point?: [number, number];
+    selection?: Selection;
+  }
+  const searchHits = useMemo<SearchHit[]>(() => {
+    const q = searchQ.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const hits: SearchHit[] = [];
+    const boundsOf = (geom: unknown) => {
+      try { return L.geoJSON(geom as GeoJSON.GeoJsonObject).getBounds(); } catch { return undefined; }
+    };
+    for (const f of regions) {
+      const name = String(f.properties.shapeName ?? "");
+      if (name.toLowerCase().includes(q)) {
+        hits.push({
+          key: `r-${f.properties.shapeID}`, label: name, sub: t("map.searchRegion"),
+          bounds: boundsOf(f.geometry),
+          selection: { kind: "region", id: String(f.properties.shapeID ?? ""), name },
+        });
+      }
+    }
+    for (const f of districts) {
+      const name = String(f.properties.shapeName ?? "");
+      const region = String(f.properties.region ?? "");
+      if (name.toLowerCase().includes(q) || region.toLowerCase().includes(q)) {
+        hits.push({
+          key: `d-${f.properties.shapeID}`, label: name, sub: region || t("map.searchDistrict"),
+          bounds: boundsOf(f.geometry),
+          selection: { kind: "district", id: String(f.properties.shapeID ?? ""), name, region: region || null },
+        });
+      }
+    }
+    for (const f of mahallaGeo?.features ?? []) {
+      const p = f.properties as { id?: string; name?: string; district?: string | null };
+      const name = String(p.name ?? "");
+      if (name.toLowerCase().includes(q)) {
+        hits.push({
+          key: `m-${p.id}`, label: name, sub: p.district ?? t("map.layerMahallas"),
+          bounds: boundsOf(f.geometry),
+          selection: { kind: "mahalla", id: String(p.id ?? ""), name, district: p.district ?? null },
+        });
+      }
+    }
+    for (const p of pois) {
+      if (p.name.toLowerCase().includes(q) || (p.address ?? "").toLowerCase().includes(q)) {
+        hits.push({
+          key: `p-${p.id}`, label: p.name, sub: t(`map.poiCategories.${p.category}`),
+          point: [p.latitude, p.longitude],
+          selection: { kind: "poi", id: p.id, name: p.name, poi: p },
+        });
+      }
+    }
+    for (const r of markers) {
+      const label = `${r.report_number} ${r.location_text ?? ""}`.toLowerCase();
+      if (label.includes(q) && r.latitude != null && r.longitude != null) {
+        hits.push({
+          key: `rpt-${r.id}`, label: r.report_number, sub: t(`reports.categories.${r.category}`),
+          point: [r.latitude, r.longitude],
+          selection: { kind: "report", id: r.id, name: r.report_number, marker: r },
+        });
+      }
+    }
+    return hits.slice(0, 10);
+  }, [searchQ, regions, districts, mahallaGeo, pois, markers, t]);
+
+  const pickSearchHit = useCallback((h: SearchHit) => {
+    setSearchQ(""); setSearchOpen(false);
+    if (h.bounds) { setBounds(h.bounds); mapRef.current?.fitBounds(h.bounds, { padding: [40, 40] }); }
+    else if (h.point) mapRef.current?.flyTo(h.point, 15);
+    if (h.selection) setSelection(h.selection);
+  }, []);
 
   /* ---------- actions ---------- */
   const resetView = useCallback(() => {
@@ -430,7 +576,12 @@ export function MapPage() {
   }, [onMahallaClick]);
 
   return (
-    <div className="relative h-[calc(100vh-8.5rem)] min-h-[480px] w-full overflow-hidden rounded-2xl border border-slate-200 shadow-lg dark:border-white/10">
+    <div
+      ref={wrapRef}
+      className={`relative w-full overflow-hidden border border-slate-200 shadow-lg dark:border-white/10 ${
+        isFullscreen ? "fixed inset-0 z-[2000] h-screen rounded-none border-0" : "h-[calc(100vh-8.5rem)] min-h-[480px] rounded-2xl"
+      }`}
+    >
       <MapContainer
         center={UZ_CENTER}
         zoom={UZ_ZOOM}
@@ -484,6 +635,26 @@ export function MapPage() {
           ) : null
         )}
 
+        {/* verified public facilities (admin-managed) */}
+        {showPois && pois.map((p) => (
+          <Marker
+            key={p.id}
+            position={[p.latitude, p.longitude]}
+            icon={poiIcon(p.category)}
+            eventHandlers={{ click: () => setSelection({ kind: "poi", id: p.id, name: p.name, poi: p }) }}
+          />
+        ))}
+
+        {/* SOS / backup events — staff only */}
+        {(role === "ADMIN" || role === "OFFICER") && showSos && sosEvents.map((e) => (
+          <Marker
+            key={e.id}
+            position={[e.latitude, e.longitude]}
+            icon={sosIcon}
+            eventHandlers={{ click: () => setSelection({ kind: "sos", id: e.id, name: e.id.slice(0, 8), sos: e }) }}
+          />
+        ))}
+
         {/* user position */}
         {userPos && (
           <Marker position={[userPos.lat, userPos.lon]} icon={userIcon} />
@@ -491,6 +662,7 @@ export function MapPage() {
 
         <LocateControl onLocate={doLocate} locating={locating} />
         <ResetControl onReset={resetView} />
+        <FullscreenControl active={isFullscreen} onToggle={toggleFullscreen} />
       </MapContainer>
 
       {/* ---- left control panel ---- */}
@@ -500,6 +672,38 @@ export function MapPage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-500">{t("map.layers")}</span>
               <button onClick={() => setFiltersOpen(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+
+            {/* search */}
+            <div className="relative">
+              <input
+                className={inputCls + " !py-1.5 text-xs"}
+                placeholder={t("common.searchPlaceholder")}
+                value={searchQ}
+                onChange={(e) => { setSearchQ(e.target.value); setSearchOpen(true); }}
+                onFocus={() => setSearchOpen(true)}
+                onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+              />
+              {searchOpen && searchHits.length > 0 && (
+                <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-white/10 dark:bg-slate-900">
+                  {searchHits.map((h) => (
+                    <li key={h.key}>
+                      <button
+                        className="block w-full px-3 py-1.5 text-left text-xs hover:bg-slate-100 dark:hover:bg-white/10"
+                        onClick={() => pickSearchHit(h)}
+                      >
+                        <span className="font-medium text-navy-900 dark:text-white">{h.label}</span>
+                        <span className="ml-1 text-slate-400">{h.sub}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {searchOpen && searchQ.trim().length >= 2 && searchHits.length === 0 && (
+                <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-400 shadow-lg dark:border-white/10 dark:bg-slate-900">
+                  {t("common.noData")}
+                </div>
+              )}
             </div>
 
             <label className="flex items-center justify-between text-xs">
@@ -518,6 +722,16 @@ export function MapPage() {
               <span>{t("map.layerReports")}</span>
               <input type="checkbox" checked={showReports} onChange={(e) => setShowReports(e.target.checked)} />
             </label>
+            <label className="flex items-center justify-between text-xs">
+              <span>{t("map.layerPois")}</span>
+              <input type="checkbox" checked={showPois} onChange={(e) => setShowPois(e.target.checked)} />
+            </label>
+            {(role === "ADMIN" || role === "OFFICER") && (
+              <label className="flex items-center justify-between text-xs">
+                <span>{t("map.layerSos")}</span>
+                <input type="checkbox" checked={showSos} onChange={(e) => setShowSos(e.target.checked)} />
+              </label>
+            )}
             {showMahallas && (
               <label className="flex items-center justify-between text-xs">
                 <span>{t("map.assessmentLayer")}</span>
@@ -584,6 +798,17 @@ export function MapPage() {
               <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: v }} /> {t(`colors.${k}`)}
             </span>
           ))}
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-2.5 w-2.5 rounded-full border border-white" style={{ background: "#2563eb" }} /> {t("map.youAreHere")}
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-2.5 w-2.5 rounded-full border border-white" style={{ background: POI_COLORS.OTHER }} /> {t("map.layerPois")}
+          </span>
+          {(role === "ADMIN" || role === "OFFICER") && (
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border border-white" style={{ background: "#dc2626" }} /> {t("map.layerSos")}
+            </span>
+          )}
           <span className="text-slate-400">· {t("map.sourceAttribution").split(",")[0]}</span>
         </div>
       </div>
@@ -617,7 +842,7 @@ export function MapPage() {
       )}
 
       {/* ---- selected panel ---- */}
-      {selection && selection.kind !== "report" && (
+      {selection && ["district", "region", "mahalla"].includes(selection.kind) && (
         <TerritoryPanel
           selection={selection}
           role={role}
@@ -626,6 +851,12 @@ export function MapPage() {
       )}
       {selection?.kind === "report" && (
         <ReportPeek selection={selection} onClose={() => setSelection(null)} />
+      )}
+      {selection?.kind === "poi" && selection.poi && (
+        <PoiPeek selection={selection} onClose={() => setSelection(null)} />
+      )}
+      {selection?.kind === "sos" && selection.sos && (
+        <SosPeek selection={selection} onClose={() => setSelection(null)} />
       )}
 
       {/* location context mini-card */}
@@ -668,6 +899,59 @@ function ReportPeek({ selection, onClose }: { selection: Selection; onClose: () 
       {r?.created_at && <p className="mt-1 text-[11px] text-slate-400">{fmtDate(r.created_at, locale)}</p>}
       <p className="mt-2 text-xs text-slate-500">{t("map.dataNote")}</p>
       <Link to={`/reports/${selection.id}`} className={`${btnSecondaryCls} mt-3 block text-center text-sm`}>{t("map.viewDetails")}</Link>
+    </div>
+  );
+}
+
+function PoiPeek({ selection, onClose }: { selection: Selection; onClose: () => void }) {
+  const { t, locale } = usePreferences();
+  const p = selection.poi!;
+  return (
+    <div className="pointer-events-auto absolute bottom-4 left-4 right-4 z-[900] rounded-2xl border border-white/40 bg-white/90 p-4 shadow-2xl backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90 md:left-auto md:right-4 md:w-80">
+      <div className="flex items-start justify-between">
+        <div>
+          <h3 className="font-bold text-navy-900 dark:text-white">{p.name}</h3>
+          <p className="text-xs text-slate-500">
+            {t(`map.poiCategories.${p.category}`)}
+            {p.created_at ? ` · ${fmtDate(p.created_at, locale)}` : ""}
+          </p>
+        </div>
+        <button onClick={onClose} className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
+      </div>
+      {p.address && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{p.address}</p>}
+      {p.phone && (
+        <a href={`tel:${p.phone}`} className={`${btnSecondaryCls} mt-2 block text-center text-sm`}>
+          {p.phone}
+        </a>
+      )}
+      {p.description && <p className="mt-2 text-xs text-slate-500">{p.description}</p>}
+    </div>
+  );
+}
+
+function SosPeek({ selection, onClose }: { selection: Selection; onClose: () => void }) {
+  const { t, locale } = usePreferences();
+  const e = selection.sos!;
+  const statusColor: Record<string, string> = {
+    CREATED: "#d97706", SENT: "#2563eb", ACKNOWLEDGED: "#16a34a", CLOSED: "#64748b",
+  };
+  return (
+    <div className="pointer-events-auto absolute bottom-4 left-4 right-4 z-[900] rounded-2xl border border-red-200 bg-white/95 p-4 shadow-2xl backdrop-blur-md dark:border-red-900/50 dark:bg-slate-900/95 md:left-auto md:right-4 md:w-80">
+      <div className="flex items-start justify-between">
+        <div>
+          <h3 className="font-bold text-red-700 dark:text-red-400">
+            {e.kind === "OFFICER_BACKUP" ? t("sos.backupRequest") : t("sos.title")}
+          </h3>
+          <p className="text-xs text-slate-500">
+            <span className="font-semibold" style={{ color: statusColor[e.status] }}>{e.status}</span>
+            {e.created_at ? ` · ${fmtDate(e.created_at, locale)}` : ""}
+          </p>
+        </div>
+        <button onClick={onClose} className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
+      </div>
+      {e.category && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{e.category}</p>}
+      {e.description && <p className="mt-1 text-xs text-slate-500">{e.description}</p>}
+      {e.accuracy != null && <p className="mt-1 text-[11px] text-slate-400">±{Math.round(e.accuracy)} m</p>}
     </div>
   );
 }

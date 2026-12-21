@@ -91,6 +91,38 @@ def my_events(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     return rows
 
 
+@router.get("/map-events")
+def sos_map_events(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("ADMIN", "OFFICER")),
+):
+    """Geolocated SOS/backup events for the staff map layer.
+
+    Returns operational fields only (kind, category, status, coords, time) —
+    no citizen identity. Citizens get 403; the public never sees SOS markers.
+    """
+    rows = db.execute(
+        select(EmergencyEvent)
+        .where(EmergencyEvent.latitude.isnot(None), EmergencyEvent.longitude.isnot(None))
+        .order_by(EmergencyEvent.created_at.desc())
+        .limit(1000)
+    ).scalars().all()
+    return [
+        {
+            "id": e.id,
+            "kind": e.kind.value,
+            "category": e.category,
+            "status": e.status.value,
+            "latitude": e.latitude,
+            "longitude": e.longitude,
+            "accuracy": e.accuracy,
+            "description": e.description,
+            "created_at": e.created_at.isoformat() if e.created_at else None,
+        }
+        for e in rows
+    ]
+
+
 @officer_router.post("/backup", response_model=EmergencyEventOut, status_code=status.HTTP_201_CREATED)
 def request_backup(
     payload: EmergencyCreate,

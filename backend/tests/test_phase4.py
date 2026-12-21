@@ -334,3 +334,68 @@ def test_sos_persists_model_fields(client, db, citizen):
     assert ev.kind == EmergencyKind.CITIZEN_SOS
     assert ev.status == EmergencyStatus.CREATED
     assert ev.latitude == 41.5
+
+
+# ---------- Map POIs ----------
+
+
+def test_poi_crud_and_public_list(client, db, admin, citizen):
+    ah = login(client, admin)
+    ch = login(client, citizen)
+    r = client.post("/api/v1/admin/pois", json={
+        "name": "City Hospital", "category": "HOSPITAL",
+        "latitude": 41.32, "longitude": 69.28, "phone": "103",
+    }, headers=ah)
+    assert r.status_code == 201
+    poi = r.json()
+    assert poi["category"] == "HOSPITAL"
+
+    r = client.get("/api/v1/geo/pois", headers=ch)
+    assert r.status_code == 200
+    assert any(p["id"] == poi["id"] for p in r.json())
+
+    r = client.patch(f"/api/v1/admin/pois/{poi['id']}", json={"is_active": False}, headers=ah)
+    assert r.status_code == 200
+    r = client.get("/api/v1/geo/pois", headers=ch)
+    assert all(p["id"] != poi["id"] for p in r.json())
+
+    r = client.delete(f"/api/v1/admin/pois/{poi['id']}", headers=ah)
+    assert r.status_code == 204
+
+
+def test_poi_validation_and_rbac(client, db, admin, citizen):
+    ah = login(client, admin)
+    ch = login(client, citizen)
+    # invalid category rejected
+    assert client.post("/api/v1/admin/pois", json={
+        "name": "Bad", "category": "NOPE", "latitude": 1, "longitude": 1,
+    }, headers=ah).status_code == 422
+    # citizen cannot manage POIs
+    assert client.get("/api/v1/admin/pois", headers=ch).status_code == 403
+    assert client.post("/api/v1/admin/pois", json={
+        "name": "X", "latitude": 1, "longitude": 1,
+    }, headers=ch).status_code == 403
+    # unauthenticated blocked
+    assert client.get("/api/v1/geo/pois").status_code == 401
+
+
+def test_sos_map_events_staff_only(client, db, citizen, officer, admin):
+    ch = login(client, citizen)
+    oh = login(client, officer)
+    ah = login(client, admin)
+    client.post("/api/v1/sos/events", json={
+        "description": "help", "latitude": 41.4, "longitude": 69.3,
+    }, headers=ch)
+
+    # citizen forbidden, staff allowed
+    assert client.get("/api/v1/sos/map-events", headers=ch).status_code == 403
+    for h in (oh, ah):
+        r = client.get("/api/v1/sos/map-events", headers=h)
+        assert r.status_code == 200
+        items = r.json()
+        assert len(items) == 1
+        e = items[0]
+        assert e["kind"] == "CITIZEN_SOS"
+        assert e["latitude"] == 41.4
+        # no citizen identity leaked on the map payload
+        assert "user_id" not in e and "user_name" not in e

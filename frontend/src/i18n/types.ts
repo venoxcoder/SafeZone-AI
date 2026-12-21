@@ -23,6 +23,7 @@ export interface Translation {
     activate: string;
     deactivate: string;
     resetPassword: string;
+    delete: string;
     actions: string;
     status: string;
     date: string;
@@ -244,6 +245,12 @@ export interface Translation {
     mahallasTitle: string;
     addMahalla: string;
     editMahalla: string;
+    poisTitle: string;
+    addPoi: string;
+    editPoi: string;
+    poiName: string;
+    latitude: string;
+    longitude: string;
     mahallaName: string;
     region: string;
     boundary: string;
@@ -391,6 +398,10 @@ export interface Translation {
     layerBoundaries: string;
     layerReports: string;
     layerMahallas: string;
+    layerPois: string;
+    layerSos: string;
+    youAreHere: string;
+    poiCategories: Record<"HOSPITAL" | "SCHOOL" | "POLICE_POST" | "FIRE_STATION" | "MARKET" | "TRANSPORT" | "CULTURE" | "OTHER", string>;
     assessmentLayer: string;
     layerAi: string;
     layerOfficer: string;

@@ -16,7 +16,8 @@ from app.models import (
     TerritoryAssessment,
     User,
 )
-from app.models import District
+from app.models import District, MapPoi
+from app.schemas.admin import PoiCreate, PoiOut, PoiUpdate
 from app.schemas.mahalla import (
     AssessmentReject,
     MahallaContactIn,
@@ -334,3 +335,74 @@ def assessment_discrepancies(db: Session = Depends(get_db), _: User = Depends(Ad
                 "created_at": cur.created_at.isoformat() if cur.created_at else None,
             })
     return out
+
+
+# ---------- map POIs (public facilities / community objects) ----------
+
+
+def _poi_or_404(db: Session, poi_id: str) -> MapPoi:
+    poi = db.get(MapPoi, poi_id)
+    if poi is None:
+        raise HTTPException(status_code=404, detail="POI not found")
+    return poi
+
+
+@router.get("/pois", response_model=list[PoiOut])
+def admin_list_pois(
+    category: Optional[str] = Query(default=None),
+    include_inactive: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    _: User = Depends(AdminDep),
+):
+    qy = select(MapPoi).order_by(MapPoi.name)
+    if category:
+        qy = qy.where(MapPoi.category == category)
+    if not include_inactive:
+        qy = qy.where(MapPoi.is_active == True)  # noqa: E712
+    return db.execute(qy.limit(5000)).scalars().all()
+
+
+@router.post("/pois", response_model=PoiOut, status_code=201)
+def admin_create_poi(
+    payload: PoiCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(AdminDep),
+):
+    poi = MapPoi(**payload.model_dump())
+    db.add(poi)
+    db.flush()
+    audit_service.audit(db, actor_id=admin.id, action="poi.create", entity_type="map_poi", entity_id=poi.id,
+                        details={"name": poi.name, "category": poi.category})
+    db.commit()
+    db.refresh(poi)
+    return poi
+
+
+@router.patch("/pois/{poi_id}", response_model=PoiOut)
+def admin_update_poi(
+    poi_id: str,
+    payload: PoiUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(AdminDep),
+):
+    poi = _poi_or_404(db, poi_id)
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(poi, field, value)
+    audit_service.audit(db, actor_id=admin.id, action="poi.update", entity_type="map_poi", entity_id=poi.id,
+                        details={"fields": sorted(payload.model_dump(exclude_unset=True).keys())})
+    db.commit()
+    db.refresh(poi)
+    return poi
+
+
+@router.delete("/pois/{poi_id}", status_code=204)
+def admin_delete_poi(
+    poi_id: str,
+    db: Session = Depends(get_db),
+    admin: User = Depends(AdminDep),
+):
+    poi = _poi_or_404(db, poi_id)
+    audit_service.audit(db, actor_id=admin.id, action="poi.delete", entity_type="map_poi", entity_id=poi.id,
+                        details={"name": poi.name})
+    db.delete(poi)
+    db.commit()

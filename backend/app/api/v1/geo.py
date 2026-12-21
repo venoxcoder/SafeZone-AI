@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.deps import get_current_user
-from app.models import Report, ReportStatus, User
+from app.models import MapPoi, Report, ReportStatus, User
+from app.schemas.admin import PoiOut
 from app.services import geo_data
 from app.services.serializers import public_report_out
 
@@ -75,3 +76,17 @@ def district_reports(
         "reports": [public_report_out(r) for r in inside[:200]],
         "total": len(inside),
     }
+
+
+@router.get("/pois", response_model=list[PoiOut])
+def list_pois(
+    category: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Verified public facilities (hospitals, schools, police posts, …)
+    managed by admins. Only active records are exposed."""
+    qy = select(MapPoi).where(MapPoi.is_active == True).order_by(MapPoi.name)  # noqa: E712
+    if category:
+        qy = qy.where(MapPoi.category == category)
+    return db.execute(qy.limit(2000)).scalars().all()

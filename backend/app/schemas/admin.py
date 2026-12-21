@@ -73,6 +73,46 @@ class UserRoleUpdate(BaseModel):
     role: str = Field(pattern="^(CITIZEN|OFFICER|ADMIN)$")
 
 
+POI_CATEGORY_PATTERN = "^(HOSPITAL|SCHOOL|POLICE_POST|FIRE_STATION|MARKET|TRANSPORT|CULTURE|OTHER)$"
+
+
+class PoiCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=255)
+    category: str = Field(default="OTHER", pattern=POI_CATEGORY_PATTERN)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    address: Optional[str] = Field(default=None, max_length=500)
+    phone: Optional[str] = Field(default=None, max_length=50)
+    description: Optional[str] = Field(default=None, max_length=2000)
+    is_active: bool = True
+
+
+class PoiUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    category: Optional[str] = Field(default=None, pattern=POI_CATEGORY_PATTERN)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    address: Optional[str] = Field(default=None, max_length=500)
+    phone: Optional[str] = Field(default=None, max_length=50)
+    description: Optional[str] = Field(default=None, max_length=2000)
+    is_active: Optional[bool] = None
+
+
+class PoiOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    category: str
+    latitude: float
+    longitude: float
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    description: Optional[str] = None
+    is_active: bool
+    created_at: datetime
+
+
 class UserListOut(BaseModel):
     items: list[UserAdminOut]
     total: int

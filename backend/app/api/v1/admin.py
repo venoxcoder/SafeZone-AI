@@ -34,6 +34,7 @@ from app.schemas.admin import (
     ResetPasswordOut,
     UserAdminOut,
     UserListOut,
+    UserRoleUpdate,
     UserStatusUpdate,
 )
 from app.schemas.report import AdminAssignReport, ReportDetailOut, ReportListOut, ReportOut
@@ -244,6 +245,30 @@ def update_user_status(
     audit_service.audit(db, actor_id=admin.id, action="user.status_change", entity_type="user", entity_id=target.id,
                         details={"is_active": payload.is_active})
     return _user_admin_out(db, target, _assigned_count(db, target.id) if target.role == Role.OFFICER else 0)
+
+
+@router.patch("/users/{user_id}/role", response_model=UserAdminOut)
+def update_user_role(
+    user_id: str,
+    payload: UserRoleUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(AdminDep),
+):
+    target = _get_user_or_404(db, user_id)
+    new_role = Role(payload.role)
+    if target.id == admin.id and new_role != Role.ADMIN:
+        raise HTTPException(status_code=400, detail="Cannot remove your own admin role")
+    if target.role == Role.ADMIN and new_role != Role.ADMIN:
+        admins = db.execute(select(func.count(User.id)).where(User.role == Role.ADMIN, User.is_active == True)).scalar_one()  # noqa: E712
+        if admins <= 1:
+            raise HTTPException(status_code=400, detail="Cannot demote the last active admin")
+    old_role = target.role
+    target.role = new_role
+    db.commit()
+    db.refresh(target)
+    audit_service.audit(db, actor_id=admin.id, action="user.role_change", entity_type="user", entity_id=target.id,
+                        details={"old_role": old_role.value, "new_role": new_role.value})
+    return _user_admin_out(db, target, _assigned_count(db, target.id) if new_role == Role.OFFICER else 0)
 
 
 @router.post("/users/{user_id}/reset-password", response_model=ResetPasswordOut)

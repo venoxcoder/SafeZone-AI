@@ -211,6 +211,8 @@ export interface Translation {
     officerCreated: string;
     tempPasswordNotice: string;
     resetDone: string;
+    changeRole: string;
+    roleUpdated: string;
     deactivateConfirm: string;
     activateConfirm: string;
     fullName: string;

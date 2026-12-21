@@ -237,6 +237,8 @@ export const ru: Translation = {
     officerCreated: "Аккаунт сотрудника создан",
     tempPasswordNotice: "Временный пароль (показывается один раз — передайте безопасно):",
     resetDone: "Пароль сброшен. Временный пароль (один раз):",
+    changeRole: "Изменить роль",
+    roleUpdated: "Роль пользователя обновлена",
     deactivateConfirm: "Деактивировать этот аккаунт?",
     activateConfirm: "Активировать этот аккаунт?",
     fullName: "Полное имя",

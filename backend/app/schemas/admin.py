@@ -69,6 +69,10 @@ class UserStatusUpdate(BaseModel):
     is_active: bool
 
 
+class UserRoleUpdate(BaseModel):
+    role: str = Field(pattern="^(CITIZEN|OFFICER|ADMIN)$")
+
+
 class UserListOut(BaseModel):
     items: list[UserAdminOut]
     total: int

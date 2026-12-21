@@ -38,6 +38,9 @@ export function AdminUsersPage() {
   const [isActive, setIsActive] = useState("");
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
+  const [roleTarget, setRoleTarget] = useState<UserAdmin | null>(null);
+  const [newRole, setNewRole] = useState("");
+  const [roleSaving, setRoleSaving] = useState(false);
   const [tempPassword, setTempPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -104,6 +107,22 @@ export function AdminUsersPage() {
     if (!confirm(u.is_active ? t("admin.deactivateConfirm") : t("admin.activateConfirm"))) return;
     await api.patch(`/admin/users/${u.id}`, { is_active: !u.is_active });
     load();
+  };
+
+  const changeRole = async () => {
+    if (!roleTarget || !newRole || newRole === roleTarget.role) return;
+    setRoleSaving(true);
+    try {
+      await api.patch(`/admin/users/${roleTarget.id}/role`, { role: newRole });
+      setRoleTarget(null);
+      setNewRole("");
+      setNotice(t("admin.roleUpdated"));
+      load();
+    } catch (err) {
+      setError(axios.isAxiosError(err) ? String(err.response?.data?.detail ?? t("common.errorGeneric")) : t("common.errorGeneric"));
+    } finally {
+      setRoleSaving(false);
+    }
   };
 
   const resetPw = async (u: UserAdmin) => {
@@ -186,6 +205,9 @@ export function AdminUsersPage() {
                           <button onClick={() => resetPw(u)} className="text-xs font-medium text-navy-600 hover:underline dark:text-navy-300">
                             {t("common.resetPassword")}
                           </button>
+                          <button onClick={() => { setRoleTarget(u); setNewRole(u.role); setError(""); }} className="text-xs font-medium text-navy-600 hover:underline dark:text-navy-300">
+                            {t("admin.changeRole")}
+                          </button>
                         </div>
                       </Td>
                     </tr>
@@ -204,6 +226,28 @@ export function AdminUsersPage() {
           )}
         </Card>
       </div>
+
+      {roleTarget && (
+        <Modal title={t("admin.changeRole")} onClose={() => setRoleTarget(null)}>
+          <div className="space-y-4">
+            <FormError message={error} />
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              {roleTarget.full_name} <span className="text-slate-400">(@{roleTarget.username})</span>
+            </p>
+            <Field label={t("common.role")}>
+              <select className={inputCls} value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                <option value="CITIZEN">{t("dashboard.roles.CITIZEN")}</option>
+                <option value="OFFICER">{t("dashboard.roles.OFFICER")}</option>
+                <option value="ADMIN">{t("dashboard.roles.ADMIN")}</option>
+              </select>
+            </Field>
+            <div className="flex gap-2">
+              <PrimaryButton type="button" loading={roleSaving} onClick={changeRole}>{t("common.save")}</PrimaryButton>
+              <button type="button" className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-navy-700" onClick={() => setRoleTarget(null)}>{t("common.cancel")}</button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {showCreate && (
         <Modal title={t("admin.createOfficer")} onClose={() => setShowCreate(false)}>

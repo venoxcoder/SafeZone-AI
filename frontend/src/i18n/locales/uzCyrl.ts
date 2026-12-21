@@ -235,6 +235,8 @@ export const uzCyrl: Translation = {
     "officerCreated": "Ходим ҳисоби аратилди",
     "tempPasswordNotice": "Вақтинчалик парол (бир марта кўрсатилади — хавфсиз топширинг):",
     "resetDone": "Парол тикланди. Вақтинчалик парол (бир марта):",
+    "changeRole": "Ролни ўзгартириш",
+    "roleUpdated": "Фойдаланувчи роли янгиланди",
     "deactivateConfirm": "Бу ҳисобни фаоллаштирмаслик?",
     "activateConfirm": "Бу ҳисобни фаоллаштириш?",
     "fullName": "Тўлиқ исм",

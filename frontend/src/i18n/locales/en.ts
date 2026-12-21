@@ -237,6 +237,8 @@ export const en: Translation = {
     officerCreated: "Officer account created",
     tempPasswordNotice: "Temporary password (shown once — share it securely):",
     resetDone: "Password reset. Temporary password (shown once):",
+    changeRole: "Change role",
+    roleUpdated: "User role updated",
     deactivateConfirm: "Deactivate this account?",
     activateConfirm: "Activate this account?",
     fullName: "Full name",

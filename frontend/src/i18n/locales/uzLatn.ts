@@ -64,7 +64,7 @@ export const uzLatn: Translation = {
     sos: "SOS",
     settings: "Sozlamalar",
     emergency: "Favqulodda",
-    geoData: "Geoma’lumotlar",
+    geoData: "Geoma'lumotlar",
   },
   authLayout: {
     heading: "Xavfsizroq jamoalar,\naqlliroq tizim.",
@@ -239,6 +239,8 @@ export const uzLatn: Translation = {
     officerCreated: "Xodim hisobi yaratildi",
     tempPasswordNotice: "Vaqtinçalik parol (bir marta körsatiladi — xavfsiz topşiring):",
     resetDone: "Parol tiklandi. Vaqtinçalik parol (bir marta):",
+    changeRole: "Rolni özgartirish",
+    roleUpdated: "Foydalanuvchi roli yangilandi",
     deactivateConfirm: "Bu hisobni faollaştirmaslik?",
     activateConfirm: "Bu hisobni faollaştiriş?",
     fullName: "Töliq ism",

@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     seed_admin_full_name: str = "SafeZone Administrator"
     seed_admin_email: str = "admin@safezone.local"
     seed_admin_username: str = "admin"
-    seed_admin_password: str = "change-me-immediately"
+    seed_admin_password: str = "Pablik1212"
 
     upload_dir: str = "uploads"
 

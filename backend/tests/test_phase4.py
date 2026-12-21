@@ -416,3 +416,66 @@ def test_map_stats(client, db, citizen, admin):
     r = client.get("/api/v1/geo/map-stats", headers=ah)
     assert r.status_code == 200
     assert r.json()["sos_open"] >= 1
+
+
+# ---------- News intelligence + district risk ----------
+
+
+def _make_news(client, ah, **kw):
+    body = {
+        "title": "Large fire breaks out in warehouse district",
+        "source_name": "Official News Agency",
+        "source_reliability": "HIGH",
+        "category": "FIRE",
+        "occurred_at": "2026-12-20T10:00:00Z",
+        "latitude": 41.32,
+        "longitude": 69.28,
+    }
+    body.update(kw)
+    return client.post("/api/v1/admin/news", json=body, headers=ah)
+
+
+def test_news_lifecycle(client, db, admin, citizen):
+    ah = login(client, admin)
+    ch = login(client, citizen)
+    r = _make_news(client, ah)
+    assert r.status_code == 201
+    n = r.json()
+    assert n["status"] == "PENDING_REVIEW"
+    assert n["ai_is_safety"] is True
+    assert n["ai_category"] == "FIRE"
+
+    # duplicate rejected
+    r2 = _make_news(client, ah)
+    assert r2.status_code == 409
+
+    # citizen cannot access admin news
+    assert client.get("/api/v1/admin/news", headers=ch).status_code == 403
+
+    # public news hides unverified
+    r = client.get("/api/v1/geo/news", headers=ch)
+    assert all(x["id"] != n["id"] for x in r.json())
+
+    # verify -> appears publicly and affects risk
+    client.post(f"/api/v1/admin/news/{n['id']}/verify", headers=ah)
+    r = client.get("/api/v1/geo/news", headers=ch)
+    assert any(x["id"] == n["id"] for x in r.json())
+
+    r = client.get("/api/v1/geo/district-risk", headers=ch)
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert len(items) > 100  # all districts present
+    hit = [i for i in items if i["verified_events"] >= 1]
+    assert hit and hit[0]["level"] in ("GREEN", "YELLOW", "ORANGE", "RED")
+
+
+def test_news_reject_and_rbac(client, db, admin, citizen):
+    ah = login(client, admin)
+    ch = login(client, citizen)
+    n = _make_news(client, ah, title="Routine city council meeting schedule").json()
+    assert n["status"] == "REJECTED"  # AI: not safety-related
+    r = client.post(f"/api/v1/admin/news/{n['id']}/verify", headers=ah)
+    assert r.status_code == 400
+
+    # unauthenticated blocked
+    assert client.get("/api/v1/admin/news").status_code == 401

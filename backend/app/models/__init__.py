@@ -9,6 +9,7 @@ from app.models.mahalla import (
     TerritoryAssessment,
     TerritoryColor,
 )
+from app.models.news import NewsCategory, NewsEvent, NewsStatus, SourceReliability
 from app.models.officer import OfficerProfile
 from app.models.poi import MapPoi, POI_CATEGORIES
 from app.models.report import (
@@ -35,6 +36,9 @@ __all__ = [
     "Mahalla",
     "MahallaContact",
     "MapPoi",
+    "NewsCategory",
+    "NewsEvent",
+    "NewsStatus",
     "OfficerProfile",
     "POI_CATEGORIES",
     "Priority",
@@ -44,6 +48,7 @@ __all__ = [
     "ReportStatus",
     "ReportStatusHistory",
     "Role",
+    "SourceReliability",
     "TerritoryAssessment",
     "TerritoryColor",
     "TokenSession",

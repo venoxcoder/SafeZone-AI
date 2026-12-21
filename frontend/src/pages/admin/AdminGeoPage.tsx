@@ -4,7 +4,7 @@ import { Card, TableShell, Td, Th } from "../../components/StatCard";
 import { Modal } from "../../components/Modal";
 import { usePreferences } from "../../context/PreferencesContext";
 import { fmtDate } from "../../types";
-import type { District, MahallaContact, MapPoi } from "../../types";
+import type { District, GeoBoundaries, MahallaContact, MapPoi, NewsEventAdmin } from "../../types";
 import { adminNav } from "./AdminUsersPage";
 import { RoleShell } from "../../components/RoleShell";
 
@@ -68,7 +68,7 @@ function ColorDot({ color }: { color: string | null }) {
 
 export function AdminGeoPage() {
   const { t, locale } = usePreferences();
-  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments" | "pois">("mahallas");
+  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments" | "pois" | "news">("mahallas");
   const [pois, setPois] = useState<MapPoi[]>([]);
   const [poiForm, setPoiForm] = useState({ name: "", category: "OTHER", latitude: "", longitude: "", address: "", phone: "", description: "", is_active: true });
   const [editingPoi, setEditingPoi] = useState<MapPoi | null>(null);
@@ -86,6 +86,18 @@ export function AdminGeoPage() {
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [assessFilter, setAssessFilter] = useState("PENDING");
   const [msg, setMsg] = useState("");
+  const [news, setNews] = useState<NewsEventAdmin[]>([]);
+  const [newsStatusFilter, setNewsStatusFilter] = useState("");
+  const [newsOpen, setNewsOpen] = useState(false);
+  const [editingNews, setEditingNews] = useState<NewsEventAdmin | null>(null);
+  const [newsSaving, setNewsSaving] = useState(false);
+  const [newsForm, setNewsForm] = useState({
+    title: "", description: "", source_name: "", source_url: "",
+    source_reliability: "MEDIUM", category: "OTHER",
+    occurred_at: "", latitude: "", longitude: "", district_id: "", region_id: "",
+  });
+  const [geoDistricts, setGeoDistricts] = useState<{ id: string; name: string; region: string | null }[]>([]);
+  const [geoRegions, setGeoRegions] = useState<{ id: string; name: string }[]>([]);
 
   const loadMahallas = useCallback(() => {
     const params: Record<string, string> = {};
@@ -105,7 +117,91 @@ export function AdminGeoPage() {
     if (tab === "pois") {
       api.get<MapPoi[]>("/admin/pois", { params: { include_inactive: "true" } }).then((r) => setPois(r.data)).catch(() => {});
     }
-  }, [tab, assessFilter]);
+    if (tab === "news") {
+      const params: Record<string, string> = {};
+      if (newsStatusFilter) params.status = newsStatusFilter;
+      api.get<NewsEventAdmin[]>("/admin/news", { params }).then((r) => setNews(r.data)).catch(() => {});
+    }
+  }, [tab, assessFilter, newsStatusFilter]);
+
+  useEffect(() => {
+    api.get<GeoBoundaries>("/geo/boundaries").then((r) => {
+      setGeoDistricts(r.data.districts.features.map((f) => ({
+        id: String(f.properties.shapeID ?? ""),
+        name: String(f.properties.shapeName ?? ""),
+        region: (f.properties.region as string) ?? null,
+      })).filter((d) => d.id));
+      setGeoRegions(r.data.regions.features.map((f) => ({
+        id: String(f.properties.shapeID ?? ""),
+        name: String(f.properties.shapeName ?? ""),
+      })).filter((r) => r.id));
+    }).catch(() => {});
+  }, []);
+
+  const NEWS_STATUS_LABEL: Record<string, string> = {
+    RAW: t("admin.newsStRaw"), ANALYZED: t("admin.newsStAnalyzed"),
+    PENDING_REVIEW: t("admin.newsStPending"), VERIFIED: t("admin.newsStVerified"), REJECTED: t("admin.newsStRejected"),
+  };
+  const NEWS_STATUS_CLS: Record<string, string> = {
+    RAW: "bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+    ANALYZED: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
+    PENDING_REVIEW: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+    VERIFIED: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
+    REJECTED: "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300",
+  };
+
+  const loadNews = () => {
+    const params: Record<string, string> = {};
+    if (newsStatusFilter) params.status = newsStatusFilter;
+    api.get<NewsEventAdmin[]>("/admin/news", { params }).then((r) => setNews(r.data)).catch(() => {});
+  };
+
+  const openNewsCreate = () => {
+    setEditingNews(null);
+    setNewsForm({ title: "", description: "", source_name: "", source_url: "", source_reliability: "MEDIUM", category: "OTHER", occurred_at: "", latitude: "", longitude: "", district_id: "", region_id: "" });
+    setNewsOpen(true);
+  };
+  const openNewsEdit = (n: NewsEventAdmin) => {
+    setEditingNews(n);
+    setNewsForm({
+      title: n.title, description: n.description ?? "", source_name: n.source_name, source_url: n.source_url ?? "",
+      source_reliability: n.source_reliability, category: n.category,
+      occurred_at: n.occurred_at ? n.occurred_at.slice(0, 16) : "",
+      latitude: n.latitude != null ? String(n.latitude) : "", longitude: n.longitude != null ? String(n.longitude) : "",
+      district_id: n.district_id ?? "", region_id: n.region_id ?? "",
+    });
+    setNewsOpen(true);
+  };
+  const saveNews = async () => {
+    setNewsSaving(true);
+    const body: Record<string, unknown> = {
+      title: newsForm.title, description: newsForm.description || null,
+      source_name: newsForm.source_name, source_url: newsForm.source_url || null,
+      source_reliability: newsForm.source_reliability, category: newsForm.category,
+      occurred_at: newsForm.occurred_at ? new Date(newsForm.occurred_at).toISOString() : undefined,
+      latitude: newsForm.latitude ? Number(newsForm.latitude) : null,
+      longitude: newsForm.longitude ? Number(newsForm.longitude) : null,
+      district_id: newsForm.district_id || null, region_id: newsForm.region_id || null,
+    };
+    try {
+      if (editingNews) await api.patch(`/admin/news/${editingNews.id}`, body);
+      else await api.post("/admin/news", body);
+      setNewsOpen(false); setMsg(t("profile.profileSaved")); loadNews();
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    } finally {
+      setNewsSaving(false);
+    }
+  };
+  const newsAction = async (id: string, action: "verify" | "reject") => {
+    try {
+      const reason = action === "reject" ? (prompt(t("admin.rejectReason")) ?? "") : undefined;
+      await api.post(`/admin/news/${id}/${action}`, action === "reject" ? { reason } : {});
+      setMsg(t("sos.actionDone")); loadNews();
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    }
+  };
 
   const openPoiCreate = () => {
     setEditingPoi(null);
@@ -231,13 +327,13 @@ export function AdminGeoPage() {
     <RoleShell title={t("nav.geoData")} subtitle={t("admin.mahallasTitle")} items={items}>
       <div className="space-y-4">
         <div className="flex gap-2">
-          {(["mahallas", "discrepancies", "assessments", "pois"] as const).map((k) => (
+          {(["mahallas", "discrepancies", "assessments", "pois", "news"] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
               className={`pressable rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === k ? "bg-navy-700 text-white" : "border border-slate-300 bg-white/70 text-slate-600 dark:border-white/20 dark:bg-white/5 dark:text-slate-300"}`}
             >
-              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : k === "assessments" ? t("admin.assessmentHistory") : t("admin.poisTitle")}
+              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : k === "assessments" ? t("admin.assessmentHistory") : k === "pois" ? t("admin.poisTitle") : t("admin.newsTitle")}
             </button>
           ))}
         </div>
@@ -415,7 +511,155 @@ export function AdminGeoPage() {
             )}
           </Card>
         )}
+
+        {tab === "news" && (
+          <Card>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <div className="flex gap-1.5">
+                {["", "PENDING_REVIEW", "VERIFIED", "REJECTED", "RAW"].map((s) => (
+                  <button key={s} onClick={() => setNewsStatusFilter(s)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${newsStatusFilter === s ? "bg-navy-700 text-white" : "border border-slate-300 dark:border-white/20"}`}>
+                    {s === "" ? t("common.all") : NEWS_STATUS_LABEL[s]}
+                  </button>
+                ))}
+              </div>
+              <button onClick={openNewsCreate} className={`${btnCls} ml-auto`}>{t("admin.addNews")}</button>
+            </div>
+            {news.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-400">{t("admin.newsEmpty")}</p>
+            ) : (
+              <TableShell>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-white/10">
+                      <Th>{t("admin.newsTitle")}</Th>
+                      <Th>{t("admin.newsSource")}</Th>
+                      <Th>{t("common.category")}</Th>
+                      <Th>{t("admin.newsDistrict")}</Th>
+                      <Th>{t("common.date")}</Th>
+                      <Th>{t("common.status")}</Th>
+                      <Th>{t("admin.aiHint")}</Th>
+                      <Th>{t("common.actions")}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {news.map((n) => (
+                      <tr key={n.id} className="border-b border-slate-100 hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/5">
+                        <Td className="max-w-xs">
+                          <div className="font-medium">{n.title}</div>
+                          {n.source_url && <a href={n.source_url} target="_blank" rel="noreferrer" className="text-xs text-navy-500 hover:underline">{t("admin.newsUrl")}</a>}
+                          {n.reject_reason && <div className="text-xs text-red-500">{n.reject_reason}</div>}
+                        </Td>
+                        <Td className="text-xs">{n.source_name}<div className="text-slate-400">{t(`admin.reliability${n.source_reliability === "HIGH" ? "High" : n.source_reliability === "LOW" ? "Low" : "Medium"}`)}</div></Td>
+                        <Td className="text-xs">{n.category}</Td>
+                        <Td className="text-xs">{n.district_name ?? "—"}</Td>
+                        <Td className="text-xs text-slate-500">{fmtDate(n.occurred_at, locale)}</Td>
+                        <Td><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${NEWS_STATUS_CLS[n.status] ?? ""}`}>{NEWS_STATUS_LABEL[n.status] ?? n.status}</span></Td>
+                        <Td className="text-xs">
+                          {n.ai_is_safety != null && (
+                            <span className={n.ai_is_safety ? "text-emerald-600" : "text-slate-400"}>
+                              {n.ai_is_safety ? "✓" : "✗"} {n.ai_category ?? "—"}{n.ai_confidence != null ? ` ${(n.ai_confidence * 100).toFixed(0)}%` : ""}
+                            </span>
+                          )}
+                        </Td>
+                        <Td>
+                          <div className="flex gap-1.5">
+                            {n.status !== "VERIFIED" && n.status !== "REJECTED" && (
+                              <button onClick={() => newsAction(n.id, "verify")} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs text-white">{t("admin.verify")}</button>
+                            )}
+                            {n.status !== "REJECTED" && (
+                              <button onClick={() => newsAction(n.id, "reject")} className="rounded-lg bg-red-600 px-2 py-1 text-xs text-white">{t("admin.reject")}</button>
+                            )}
+                            <button onClick={() => openNewsEdit(n)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs dark:border-white/20">{t("common.edit")}</button>
+                          </div>
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+            )}
+          </Card>
+        )}
       </div>
+
+      {newsOpen && (
+        <Modal title={editingNews ? t("admin.editNews") : t("admin.addNews")} onClose={() => setNewsOpen(false)}>
+          <div className="grid gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsTitle")}</label>
+              <input value={newsForm.title} onChange={(e) => setNewsForm({ ...newsForm, title: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("map.description")}</label>
+              <textarea value={newsForm.description} onChange={(e) => setNewsForm({ ...newsForm, description: e.target.value })} rows={3} className={inputCls} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsSource")}</label>
+                <input value={newsForm.source_name} onChange={(e) => setNewsForm({ ...newsForm, source_name: e.target.value })} className={inputCls} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsReliability")}</label>
+                <select value={newsForm.source_reliability} onChange={(e) => setNewsForm({ ...newsForm, source_reliability: e.target.value })} className={inputCls}>
+                  <option value="LOW">{t("admin.reliabilityLow")}</option>
+                  <option value="MEDIUM">{t("admin.reliabilityMedium")}</option>
+                  <option value="HIGH">{t("admin.reliabilityHigh")}</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsUrl")}</label>
+              <input value={newsForm.source_url} onChange={(e) => setNewsForm({ ...newsForm, source_url: e.target.value })} className={inputCls} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("common.category")}</label>
+                <select value={newsForm.category} onChange={(e) => setNewsForm({ ...newsForm, category: e.target.value })} className={inputCls}>
+                  {["ROAD", "FIRE", "INFRASTRUCTURE", "UNSAFE_AREA", "PUBLIC_ORDER", "NATURAL_DISASTER", "OTHER"].map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsOccurred")}</label>
+                <input type="datetime-local" value={newsForm.occurred_at} onChange={(e) => setNewsForm({ ...newsForm, occurred_at: e.target.value })} className={inputCls} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.latitude")}</label>
+                <input value={newsForm.latitude} onChange={(e) => setNewsForm({ ...newsForm, latitude: e.target.value })} placeholder="41.31" className={inputCls} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.longitude")}</label>
+                <input value={newsForm.longitude} onChange={(e) => setNewsForm({ ...newsForm, longitude: e.target.value })} placeholder="69.24" className={inputCls} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsDistrict")}</label>
+                <select value={newsForm.district_id} onChange={(e) => setNewsForm({ ...newsForm, district_id: e.target.value })} className={inputCls}>
+                  <option value="">—</option>
+                  {geoDistricts.map((d) => <option key={d.id} value={d.id}>{d.name}{d.region ? ` (${d.region})` : ""}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">{t("admin.newsRegion")}</label>
+                <select value={newsForm.region_id} onChange={(e) => setNewsForm({ ...newsForm, region_id: e.target.value })} className={inputCls}>
+                  <option value="">—</option>
+                  {geoRegions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setNewsOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-white/20">{t("common.cancel")}</button>
+              <button onClick={saveNews} disabled={newsSaving || !newsForm.title || !newsForm.source_name || !newsForm.occurred_at} className={btnCls}>
+                {newsSaving ? "…" : t("common.save")}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {poiOpen && (
         <Modal onClose={() => setPoiOpen(false)} title={editingPoi ? t("admin.editPoi") : t("admin.addPoi")} wide>

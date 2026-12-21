@@ -205,6 +205,61 @@ export interface MapPoi {
   created_at: string;
 }
 
+export interface DistrictRiskItem {
+  feature_id: string;
+  name: string;
+  region: string | null;
+  level: "GRAY" | "GREEN" | "YELLOW" | "ORANGE" | "RED";
+  score: number;
+  verified_events: number;
+  reports_total: number;
+  reports_open: number;
+  last_event_at: string | null;
+}
+
+export interface DistrictRiskResponse {
+  items: DistrictRiskItem[];
+  days: number | null;
+  generated_at: string;
+}
+
+export interface NewsPublic {
+  id: string;
+  title: string;
+  category: string;
+  occurred_at: string;
+  latitude: number | null;
+  longitude: number | null;
+  district_id: string | null;
+  district_name: string | null;
+  region_id: string | null;
+  source_name: string;
+}
+
+export interface NewsEventAdmin {
+  id: string;
+  title: string;
+  description: string | null;
+  source_name: string;
+  source_url: string | null;
+  source_reliability: "LOW" | "MEDIUM" | "HIGH";
+  category: string;
+  occurred_at: string;
+  latitude: number | null;
+  longitude: number | null;
+  district_id: string | null;
+  district_name: string | null;
+  region_id: string | null;
+  status: "RAW" | "ANALYZED" | "PENDING_REVIEW" | "VERIFIED" | "REJECTED";
+  ai_is_safety: boolean | null;
+  ai_category: string | null;
+  ai_confidence: number | null;
+  ai_summary: string | null;
+  verified_at: string | null;
+  reject_reason: string | null;
+  created_at: string;
+}
+
 export interface MapStats {
   reports_total: number;
   reports_open: number;

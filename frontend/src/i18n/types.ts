@@ -286,6 +286,25 @@ export interface Translation {
     rejected: string;
     noBoundary: string;
     hasBoundary: string;
+    newsTitle: string;
+    addNews: string;
+    editNews: string;
+    newsSource: string;
+    newsUrl: string;
+    newsReliability: string;
+    newsOccurred: string;
+    newsDistrict: string;
+    newsRegion: string;
+    aiHint: string;
+    newsStRaw: string;
+    newsStAnalyzed: string;
+    newsStPending: string;
+    newsStVerified: string;
+    newsStRejected: string;
+    newsEmpty: string;
+    reliabilityLow: string;
+    reliabilityMedium: string;
+    reliabilityHigh: string;
   };
   location: {
     title: string;
@@ -338,7 +357,9 @@ export interface Translation {
   colors: {
     RED: string;
     YELLOW: string;
+    ORANGE: string;
     GREEN: string;
+    GRAY: string;
   };
   confidence: {
     LOW: string;
@@ -421,6 +442,27 @@ export interface Translation {
     statInProgress: string;
     statResolved: string;
     statSos: string;
+    layerHeatmap: string;
+    layerNews: string;
+    riskWindow: string;
+    window24h: string;
+    window7d: string;
+    window30d: string;
+    windowAll: string;
+    riskTitle: string;
+    riskScore: string;
+    verifiedEvents: string;
+    reportsCount: string;
+    lastUpdate: string;
+    relatedNews: string;
+    noNews: string;
+    newsCatRoad: string;
+    newsCatFire: string;
+    newsCatInfra: string;
+    newsCatUnsafe: string;
+    newsCatOrder: string;
+    newsCatDisaster: string;
+    newsCatOther: string;
     reportHere: string;
     reportHereHint: string;
     cancelPick: string;

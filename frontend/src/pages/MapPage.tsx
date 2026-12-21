@@ -16,6 +16,8 @@ import { usePreferences } from "../context/PreferencesContext";
 import { fmtDate } from "../types";
 import type {
   DistrictReports,
+  DistrictRiskItem,
+  DistrictRiskResponse,
   GeoBoundaries,
   GeoFeature,
   LocationContext,
@@ -24,6 +26,7 @@ import type {
   MapPoi,
   MapStats,
   MarkersResponse,
+  NewsPublic,
   PublicReportMarker,
   SosMapEvent,
 } from "../types";
@@ -39,7 +42,19 @@ const btnPrimaryCls =
   "pressable rounded-lg bg-navy-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-navy-800 disabled:opacity-60";
 const btnSecondaryCls =
   "pressable rounded-lg border border-slate-300 bg-white/70 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-white/20 dark:bg-white/10 dark:text-slate-200";
-const COLOR: Record<string, string> = { RED: "#dc2626", YELLOW: "#d97706", GREEN: "#16a34a" };
+// Safety heatmap palette (spec): green → yellow → orange → red, gray = no data
+const COLOR: Record<string, string> = {
+  GREEN: "#16A36A", YELLOW: "#E5B52E", ORANGE: "#F28C28", RED: "#E5484D", GRAY: "#64748B",
+};
+const NEWS_COLORS: Record<string, string> = {
+  ROAD: "#3b82f6", FIRE: "#ef4444", INFRASTRUCTURE: "#f97316", UNSAFE_AREA: "#8b5cf6",
+  PUBLIC_ORDER: "#eab308", NATURAL_DISASTER: "#14b8a6", OTHER: "#64748b",
+};
+const NEWS_CAT_KEY: Record<string, string> = {
+  ROAD: "map.newsCatRoad", FIRE: "map.newsCatFire", INFRASTRUCTURE: "map.newsCatInfra",
+  UNSAFE_AREA: "map.newsCatUnsafe", PUBLIC_ORDER: "map.newsCatOrder",
+  NATURAL_DISASTER: "map.newsCatDisaster", OTHER: "map.newsCatOther",
+};
 const CATEGORY_COLORS: Record<string, string> = {
   MEDICAL: "#ef4444", FIRE: "#f97316", CRIME: "#8b5cf6", TRAFFIC: "#eab308",
   HAZMAT: "#14b8a6", OTHER: "#64748b",
@@ -60,6 +75,12 @@ const sosIcon = L.divIcon({
   html: `<div style="width:20px;height:20px;border-radius:50%;background:#dc2626;border:3px solid #fff;box-shadow:0 0 0 4px rgba(220,38,38,.35),0 2px 8px rgba(0,0,0,.4)"></div>`,
   iconSize: [20, 20],
   iconAnchor: [10, 10],
+});
+const newsIcon = (category: string) => L.divIcon({
+  className: "",
+  html: `<div style="width:18px;height:18px;border-radius:50%;background:${NEWS_COLORS[category] ?? NEWS_COLORS.OTHER};border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)"></div>`,
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
 });
 
 function colorOf(props: Record<string, unknown>, layer: string): string {
@@ -201,7 +222,7 @@ function PointReportForm({
 /* ---------- selected-territory panel ---------- */
 
 interface Selection {
-  kind: "district" | "region" | "mahalla" | "report" | "poi" | "sos";
+  kind: "district" | "region" | "mahalla" | "report" | "poi" | "sos" | "news";
   id: string;
   name: string;
   region?: string | null;
@@ -209,19 +230,22 @@ interface Selection {
   marker?: PublicReportMarker;
   poi?: MapPoi;
   sos?: SosMapEvent;
+  news?: NewsPublic;
 }
 
-function TerritoryPanel({ selection, role, onClose }: {
+function TerritoryPanel({ selection, role, riskItem, onClose }: {
   selection: Selection;
   role: string;
+  riskItem?: DistrictRiskItem | null;
   onClose: () => void;
 }) {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
   const [data, setData] = useState<DistrictReports | MahallaDetail | PublicReportMarker | null>(null);
   const [loading, setLoading] = useState(true);
+  const [news, setNews] = useState<NewsPublic[]>([]);
 
   useEffect(() => {
-    setLoading(true); setData(null);
+    setLoading(true); setData(null); setNews([]);
     const req =
       selection.kind === "district" || selection.kind === "region"
         ? api.get<DistrictReports>("/geo/district-reports", { params: { feature_id: selection.id } })
@@ -229,6 +253,10 @@ function TerritoryPanel({ selection, role, onClose }: {
           ? api.get<MahallaDetail>(`/mahallas/${selection.id}`)
           : api.get<MarkersResponse>("/reports/markers", { params: { limit: 1 } });
     req.then((r) => setData(r.data as never)).catch(() => setData(null)).finally(() => setLoading(false));
+    if (selection.kind === "district") {
+      api.get<NewsPublic[]>("/geo/news", { params: { district_id: selection.id, days: 30 } })
+        .then((r) => setNews(r.data)).catch(() => {});
+    }
   }, [selection]);
 
   const isMahalla = selection.kind === "mahalla";
@@ -300,7 +328,53 @@ function TerritoryPanel({ selection, role, onClose }: {
 
       {area && (
         <div className="space-y-2 text-sm">
+          {riskItem && (
+            <div className="rounded-lg border border-slate-200 p-2.5 dark:border-white/10">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase text-slate-500">{t("map.riskTitle")}</span>
+                <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: COLOR[riskItem.level] ?? COLOR.GRAY }}>
+                  {t(`colors.${riskItem.level}`)}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className="rounded bg-slate-100 p-1.5 dark:bg-white/10">
+                  <div className="text-sm font-bold text-navy-900 dark:text-white">{riskItem.score}</div>
+                  <div className="text-[9px] uppercase text-slate-500">{t("map.riskScore")}</div>
+                </div>
+                <div className="rounded bg-slate-100 p-1.5 dark:bg-white/10">
+                  <div className="text-sm font-bold text-navy-900 dark:text-white">{riskItem.verified_events}</div>
+                  <div className="text-[9px] uppercase text-slate-500">{t("map.verifiedEvents")}</div>
+                </div>
+                <div className="rounded bg-slate-100 p-1.5 dark:bg-white/10">
+                  <div className="text-sm font-bold text-navy-900 dark:text-white">{riskItem.reports_open}/{riskItem.reports_total}</div>
+                  <div className="text-[9px] uppercase text-slate-500">{t("map.reportsCount")}</div>
+                </div>
+              </div>
+              {riskItem.last_event_at && (
+                <div className="mt-1.5 text-[10px] text-slate-400">{t("map.lastUpdate")}: {fmtDate(riskItem.last_event_at, locale)}</div>
+              )}
+            </div>
+          )}
           <p className="text-xs text-slate-500">{t("map.totalReports")}: <b>{area.total}</b></p>
+          {news.length > 0 && (
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase text-slate-500">{t("map.relatedNews")}</div>
+              <ul className="space-y-1">
+                {news.slice(0, 5).map((n) => (
+                  <li key={n.id} className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs dark:bg-white/5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: NEWS_COLORS[n.category] ?? NEWS_COLORS.OTHER }} />
+                      <span className="font-medium">{n.title}</span>
+                    </div>
+                    <div className="mt-0.5 pl-3.5 text-[10px] text-slate-400">
+                      {t((NEWS_CAT_KEY[n.category] ?? "map.newsCatOther") as never)}
+                      {" · "}{fmtDate(n.occurred_at, locale)} · {n.source_name}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {area.reports.length === 0 && <p className="text-slate-400">{t("map.noReportsInArea")}</p>}
           <ul className="max-h-56 space-y-1.5 overflow-y-auto">
             {area.reports.slice(0, 30).map((r) => (
@@ -330,11 +404,15 @@ export function MapPage() {
   const [markers, setMarkers] = useState<PublicReportMarker[]>([]);
   const [bounds, setBounds] = useState<L.LatLngBoundsExpression | null>(null);
 
-  const [boundaryMode, setBoundaryMode] = useState<"none" | "districts" | "regions">("districts");
+  const [boundaryMode, setBoundaryMode] = useState<"none" | "districts" | "regions" | "risk">("districts");
   const [showMahallas, setShowMahallas] = useState(true);
   const [showReports, setShowReports] = useState(true);
   const [showPois, setShowPois] = useState(true);
   const [showSos, setShowSos] = useState(true);
+  const [showNews, setShowNews] = useState(true);
+  const [newsItems, setNewsItems] = useState<NewsPublic[]>([]);
+  const [riskDays, setRiskDays] = useState<number | null>(30);
+  const [riskById, setRiskById] = useState<Record<string, DistrictRiskItem>>({});
   const [pois, setPois] = useState<MapPoi[]>([]);
   const [sosEvents, setSosEvents] = useState<SosMapEvent[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -376,6 +454,23 @@ export function MapPage() {
       api.get<SosMapEvent[]>("/sos/map-events").then((r) => setSosEvents(r.data)).catch(() => {});
     }
   }, [role]);
+
+  /* ---------- safety heatmap + verified news ---------- */
+  useEffect(() => {
+    api.get<DistrictRiskResponse>("/geo/district-risk", { params: riskDays ? { days: riskDays } : {} })
+      .then((r) => {
+        const map: Record<string, DistrictRiskItem> = {};
+        for (const it of r.data.items) map[it.feature_id] = it;
+        setRiskById(map);
+      })
+      .catch(() => {});
+  }, [riskDays, boundaryMode]);
+
+  useEffect(() => {
+    if (!showNews) { setNewsItems([]); return; }
+    api.get<NewsPublic[]>("/geo/news", { params: { days: 90 } })
+      .then((r) => setNewsItems(r.data)).catch(() => {});
+  }, [showNews]);
 
   /* ---------- fullscreen ---------- */
   useEffect(() => {
@@ -557,8 +652,9 @@ export function MapPage() {
     setSelection({ kind: "mahalla", id: f.properties.id, name: f.properties.name, district: f.properties.district });
   }, []);
 
-  const boundaryFeatures = boundaryMode === "districts" ? districts : boundaryMode === "regions" ? regions : [];
-  const boundaryKind = boundaryMode === "districts" ? "district" : "region";
+  const boundaryFeatures = boundaryMode === "regions" ? regions
+    : boundaryMode === "districts" || boundaryMode === "risk" ? districts : [];
+  const boundaryKind = boundaryMode === "regions" ? "region" : "district";
 
   const styleFn = useCallback((feature?: GeoJSON.Feature, layer: "boundary" | "mahalla" = "boundary") => {
     if (layer === "mahalla" && feature) {
@@ -570,6 +666,17 @@ export function MapPage() {
         opacity: 0.7,
       };
     }
+    if (boundaryMode === "risk" && feature) {
+      const sid = String((feature.properties as Record<string, unknown>).shapeID ?? "");
+      const level = riskById[sid]?.level ?? "GRAY";
+      return {
+        fillColor: COLOR[level] ?? COLOR.GRAY,
+        fillOpacity: level === "GRAY" ? 0.08 : 0.38,
+        color: "#0f172a",
+        weight: 1,
+        opacity: 0.9,
+      };
+    }
     return {
       fillColor: "#0f172a",
       fillOpacity: boundaryMode === "none" ? 0 : 0.04,
@@ -577,13 +684,21 @@ export function MapPage() {
       weight: 1.2,
       opacity: 0.8,
     };
-  }, [boundaryMode, assessmentLayer]);
+  }, [boundaryMode, assessmentLayer, riskById]);
 
   const onEachBoundary = useCallback((feature?: GeoJSON.Feature, layer?: L.Layer) => {
     if (!feature) return;
     const f = feature as unknown as GeoFeature;
     layer?.on?.("click", () => onFeatureClick(boundaryKind as "district" | "region", f));
-  }, [boundaryKind, onFeatureClick]);
+    if (boundaryMode === "risk") {
+      const p = f.properties as Record<string, unknown>;
+      const item = riskById[String(p.shapeID ?? "")];
+      (layer as L.Path | undefined)?.bindTooltip?.(
+        `${String(p.shapeName ?? "")} — ${item ? `${item.level} · ${item.score}` : "GRAY"}`,
+        { sticky: true }
+      );
+    }
+  }, [boundaryKind, onFeatureClick, boundaryMode, riskById]);
 
   const onEachMahalla = useCallback((feature?: GeoJSON.Feature, layer?: L.Layer) => {
     if (!feature) return;
@@ -668,6 +783,16 @@ export function MapPage() {
           />
         ))}
 
+        {/* verified news events */}
+        {showNews && newsItems.filter((n) => n.latitude != null && n.longitude != null).map((n) => (
+          <Marker
+            key={n.id}
+            position={[n.latitude!, n.longitude!]}
+            icon={newsIcon(n.category)}
+            eventHandlers={{ click: () => setSelection({ kind: "news", id: n.id, name: n.title, district: n.district_name, news: n }) }}
+          />
+        ))}
+
         {/* user position */}
         {userPos && (
           <Marker position={[userPos.lat, userPos.lon]} icon={userIcon} />
@@ -743,6 +868,7 @@ export function MapPage() {
                 <option value="none">{t("map.layerNone")}</option>
                 <option value="districts">{t("map.searchDistrict")}</option>
                 <option value="regions">{t("map.searchRegion")}</option>
+                <option value="risk">{t("map.layerHeatmap")}</option>
               </select>
             </label>
             <label className="flex items-center justify-between text-xs">
@@ -757,10 +883,25 @@ export function MapPage() {
               <span>{t("map.layerPois")}</span>
               <input type="checkbox" checked={showPois} onChange={(e) => setShowPois(e.target.checked)} />
             </label>
+            <label className="flex items-center justify-between text-xs">
+              <span>{t("map.layerNews")}</span>
+              <input type="checkbox" checked={showNews} onChange={(e) => setShowNews(e.target.checked)} />
+            </label>
             {(role === "ADMIN" || role === "OFFICER") && (
               <label className="flex items-center justify-between text-xs">
                 <span>{t("map.layerSos")}</span>
                 <input type="checkbox" checked={showSos} onChange={(e) => setShowSos(e.target.checked)} />
+              </label>
+            )}
+            {boundaryMode === "risk" && (
+              <label className="flex items-center justify-between text-xs">
+                <span>{t("map.riskWindow")}</span>
+                <select value={riskDays ?? ""} onChange={(e) => setRiskDays(e.target.value === "" ? null : Number(e.target.value))} className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs dark:border-white/20 dark:bg-slate-800">
+                  <option value="1">{t("map.window24h")}</option>
+                  <option value="7">{t("map.window7d")}</option>
+                  <option value="30">{t("map.window30d")}</option>
+                  <option value="">{t("map.windowAll")}</option>
+                </select>
               </label>
             )}
             {showMahallas && (
@@ -858,6 +999,11 @@ export function MapPage() {
           <span className="flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full border border-white" style={{ background: POI_COLORS.OTHER }} /> {t("map.layerPois")}
           </span>
+          {showNews && (
+            <span className="flex items-center gap-1">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border border-white" style={{ background: NEWS_COLORS.OTHER }} /> {t("map.layerNews")}
+            </span>
+          )}
           {(role === "ADMIN" || role === "OFFICER") && (
             <span className="flex items-center gap-1">
               <span className="inline-block h-2.5 w-2.5 rounded-full border border-white" style={{ background: "#dc2626" }} /> {t("map.layerSos")}
@@ -900,8 +1046,12 @@ export function MapPage() {
         <TerritoryPanel
           selection={selection}
           role={role}
+          riskItem={selection.kind === "district" ? riskById[selection.id] ?? null : null}
           onClose={() => setSelection(null)}
         />
+      )}
+      {selection?.kind === "news" && selection.news && (
+        <NewsPeek selection={selection} onClose={() => setSelection(null)} />
       )}
       {selection?.kind === "report" && (
         <ReportPeek selection={selection} onClose={() => setSelection(null)} />
@@ -1011,6 +1161,32 @@ function SosPeek({ selection, onClose }: { selection: Selection; onClose: () => 
       {e.category && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{e.category}</p>}
       {e.description && <p className="mt-1 text-xs text-slate-500">{e.description}</p>}
       {e.accuracy != null && <p className="mt-1 text-[11px] text-slate-400">±{Math.round(e.accuracy)} m</p>}
+    </div>
+  );
+}
+
+function NewsPeek({ selection, onClose }: { selection: Selection; onClose: () => void }) {
+  const { t, locale } = usePreferences();
+  const n = selection.news!;
+  return (
+    <div className="pointer-events-auto absolute bottom-4 left-4 right-4 z-[900] rounded-2xl border border-white/40 bg-white/90 p-4 shadow-2xl backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90 md:left-auto md:right-4 md:w-80">
+      <div className="flex items-start justify-between">
+        <div>
+          <h3 className="font-bold text-navy-900 dark:text-white">{n.title}</h3>
+          <p className="text-xs text-slate-500">
+            <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: NEWS_COLORS[n.category] ?? NEWS_COLORS.OTHER }} />{" "}
+            {t((NEWS_CAT_KEY[n.category] ?? "map.newsCatOther") as never)}
+            {n.occurred_at ? ` · ${fmtDate(n.occurred_at, locale)}` : ""}
+          </p>
+        </div>
+        <button onClick={onClose} className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10">✕</button>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-400">
+        {n.district_name ? `${n.district_name} · ` : ""}{t("map.layerNews")} · {n.source_name}
+      </p>
+      {n.latitude != null && n.longitude != null && (
+        <p className="mt-0.5 font-mono text-[11px] text-slate-400">{n.latitude.toFixed(5)}, {n.longitude.toFixed(5)}</p>
+      )}
     </div>
   );
 }

@@ -34,6 +34,13 @@ class Settings(BaseSettings):
 
     upload_dir: str = "uploads"
 
+    # District risk-scoring weights (must sum ~1.0; normalized at runtime anyway)
+    risk_weight_severity: float = 0.30
+    risk_weight_recency: float = 0.20
+    risk_weight_reliability: float = 0.15
+    risk_weight_verification: float = 0.15
+    risk_weight_repetition: float = 0.20
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, v: str) -> str:

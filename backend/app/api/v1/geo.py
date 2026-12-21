@@ -15,8 +15,9 @@ from app.api.deps import get_db
 from app.core.deps import get_current_user
 from app.models import MapPoi, Report, ReportStatus, User
 from app.schemas.admin import PoiOut
-from app.services import geo_data
+from app.services import geo_data, risk as risk_service
 from app.services.serializers import public_report_out
+from app.schemas.news import NewsPublicOut
 
 router = APIRouter()
 
@@ -132,4 +133,43 @@ def map_stats(db: Session = Depends(get_db), user: User = Depends(get_current_us
             )
         ).scalar_one()
         out["sos_open"] = sos_open
+    return out
+
+
+@router.get("/district-risk")
+def district_risk(
+    days: Optional[int] = Query(default=None, ge=1, le=365),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Safety heatmap: per-district risk level/score from VERIFIED news +
+    citizen reports. GRAY = insufficient data."""
+    return risk_service.district_risk(db, days)
+
+
+@router.get("/news", response_model=list[NewsPublicOut])
+def public_news(
+    district_id: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=365),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Verified news items only — the public heatmap/news layer."""
+    from app.models import NewsEvent, NewsStatus
+    from sqlalchemy import select as _select
+
+    if district_id:
+        rows = risk_service.district_news(db, district_id, days)
+    else:
+        q = _select(NewsEvent).where(NewsEvent.status == NewsStatus.VERIFIED)
+        if days:
+            from datetime import datetime, timedelta, timezone
+            q = q.where(NewsEvent.occurred_at >= datetime.now(timezone.utc) - timedelta(days=days))
+        rows = db.execute(q.order_by(NewsEvent.occurred_at.desc()).limit(100)).scalars().all()
+    out = []
+    for n in rows:
+        d = NewsPublicOut.model_validate(n)
+        f = geo_data.find_district(n.district_id) if n.district_id else None
+        d.district_name = f["properties"].get("shapeName") if f else None
+        out.append(d)
     return out

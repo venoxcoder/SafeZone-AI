@@ -82,13 +82,13 @@ export function PreferencesMenu({ className = "" }: { className?: string }) {
   }, [open]);
 
   return (
-    <div ref={wrapRef} className={`relative flex items-center gap-2 ${className}`}>
+    <div ref={wrapRef} className={`relative flex flex-wrap items-center gap-2 ${className}`}>
       <label className="sr-only" htmlFor="sz-language">
         {t("common.language")}
       </label>
       <select
         id="sz-language"
-        className={controlClass}
+        className={`${controlClass} min-w-0 flex-1`}
         value={locale}
         onChange={(e) => setLocale(e.target.value as typeof locale)}
         aria-label={t("common.language")}

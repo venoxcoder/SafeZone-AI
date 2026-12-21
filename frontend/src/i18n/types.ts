@@ -62,6 +62,7 @@ export interface Translation {
     settings: string;
     emergency: string;
     geoData: string;
+    menu: string;
   };
   authLayout: {
     heading: string;

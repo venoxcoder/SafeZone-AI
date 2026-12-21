@@ -63,7 +63,8 @@ export const uzCyrl: Translation = {
     "sos": "SOS",
     "settings": "Созламалар",
     "emergency": "Фавқулодда",
-    "geoData": "Геома’лумотлар"
+    "geoData": "Геома’лумотлар",
+    "menu": "Меню"
   },
   "authLayout": {
     "heading": "Хавфсизроқ жамоалар,\nақллироқ тизим.",

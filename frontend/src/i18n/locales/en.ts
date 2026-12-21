@@ -64,6 +64,7 @@ export const en: Translation = {
     settings: "Settings",
     emergency: "Emergency",
     geoData: "Geo data",
+    menu: "Menu",
   },
   authLayout: {
     heading: "Safer communities,\nsmarter response.",

@@ -66,6 +66,7 @@ export const uzLatn: Translation = {
     settings: "Sozlamalar",
     emergency: "Favqulodda",
     geoData: "Geoma'lumotlar",
+    menu: "Menyu",
   },
   authLayout: {
     heading: "Xavfsizroq jamoalar,\naqlliroq tizim.",

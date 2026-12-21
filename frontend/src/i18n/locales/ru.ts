@@ -64,6 +64,7 @@ export const ru: Translation = {
     settings: "Настройки",
     emergency: "Экстренные",
     geoData: "Геоданные",
+    menu: "Меню",
   },
   authLayout: {
     heading: "Безопаснее сообщества,\nумнее реагирование.",

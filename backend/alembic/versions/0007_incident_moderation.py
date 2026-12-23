@@ -24,8 +24,9 @@ def upgrade() -> None:
     op.add_column("news_events", sa.Column("delete_reason", sa.String(length=500), nullable=True))
     op.add_column("news_events", sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True))
     op.create_index("ix_news_events_author", "news_events", ["author_id"])
-    op.create_foreign_key("fk_news_events_author", "news_events", "users", ["author_id"], ["id"], ondelete="SET NULL")
-    op.create_foreign_key("fk_news_events_deleted_by", "news_events", "users", ["deleted_by_id"], ["id"], ondelete="SET NULL")
+    with op.batch_alter_table("news_events") as batch:
+        batch.create_foreign_key("fk_news_events_author", "users", ["author_id"], ["id"], ondelete="SET NULL")
+        batch.create_foreign_key("fk_news_events_deleted_by", "users", ["deleted_by_id"], ["id"], ondelete="SET NULL")
 
     op.create_table(
         "news_comments",

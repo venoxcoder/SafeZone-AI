@@ -67,15 +67,18 @@ def upgrade() -> None:
     op.create_index("ix_territory_assessments_mahalla_id", "territory_assessments", ["mahalla_id"])
     op.create_index("ix_territory_assessments_officer_id", "territory_assessments", ["officer_id"])
 
-    op.add_column("users", sa.Column("home_mahalla_id", sa.String(length=36), nullable=True))
-    op.create_foreign_key("fk_users_home_mahalla", "users", "mahallas", ["home_mahalla_id"], ["id"], ondelete="SET NULL")
+    with op.batch_alter_table("users") as batch:
+        batch.add_column(sa.Column("home_mahalla_id", sa.String(length=36), nullable=True))
+        batch.create_foreign_key("fk_users_home_mahalla", "mahallas", ["home_mahalla_id"], ["id"], ondelete="SET NULL")
 
-    op.add_column("officer_profiles", sa.Column("mahalla_id", sa.String(length=36), nullable=True))
-    op.create_foreign_key("fk_officer_profiles_mahalla", "officer_profiles", "mahallas", ["mahalla_id"], ["id"], ondelete="SET NULL")
+    with op.batch_alter_table("officer_profiles") as batch:
+        batch.add_column(sa.Column("mahalla_id", sa.String(length=36), nullable=True))
+        batch.create_foreign_key("fk_officer_profiles_mahalla", "mahallas", ["mahalla_id"], ["id"], ondelete="SET NULL")
 
-    op.add_column("reports", sa.Column("mahalla_id", sa.String(length=36), nullable=True))
-    op.create_foreign_key("fk_reports_mahalla", "reports", "mahallas", ["mahalla_id"], ["id"], ondelete="SET NULL")
-    op.create_index("ix_reports_mahalla_id", "reports", ["mahalla_id"])
+    with op.batch_alter_table("reports") as batch:
+        batch.add_column(sa.Column("mahalla_id", sa.String(length=36), nullable=True))
+        batch.create_foreign_key("fk_reports_mahalla", "mahallas", ["mahalla_id"], ["id"], ondelete="SET NULL")
+        batch.create_index("ix_reports_mahalla_id", ["mahalla_id"])
 
 
 def downgrade() -> None:

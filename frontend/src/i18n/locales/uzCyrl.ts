@@ -670,5 +670,52 @@ export const uzCyrl: Translation = {
     "DUPLICATE": "Такрор",
     "INAPPROPRIATE": "Нотўғри контент",
     "OTHER": "Бошқа"
+  },
+  "myMahalla": {
+    "title": "Менинг маҳаллам",
+    "subtitle": "Маҳалла ва профилактика инспектори ҳақида расмий ма'лумот",
+    "searchPlaceholder": "Маҳаллани номи бўйича қидириш…",
+    "locateMe": "Маҳалламни аниқлаш",
+    "locateNoBoundary": "Маҳалла чегаралари ҳали импорт қилинмаган — қўлда танланг.",
+    "locateOutside": "Сиз ма'лум маҳалла чегараларидан ташқаридасиз.",
+    "locateError": "Жойлашувни аниқлаб бўлмади.",
+    "profileMahalla": "Профилимдаги маҳаллани кўрсатиш",
+    "chairman": "Маҳалла раиси",
+    "source": "Ма'лумот манбаи",
+    "noData": "Ма'лумот мавжуд емас",
+    "lastVerified": "Охирги текширув",
+    "homeBadge": "Менинг маҳаллам",
+    "openOnMap": "Харитада очиш",
+    "call": "Қўнғироқ",
+    "sendReport": "Мурожаат йубориш",
+    "empty": "Расмий ма'лумотни кўриш учун маҳаллани танланг йоки аниқланг."
+  },
+  "verification": {
+    "UNVERIFIED": "Текширилмаган",
+    "PENDING_REVIEW": "Текширувда",
+    "VERIFIED": "Тасдиқланган",
+    "OUTDATED": "Ескирган",
+    "REJECTED": "Рад етилган"
+  },
+  "inspectors": {
+    "title": "Профилактика инспекторлари",
+    "addInspector": "Инспектор қўшиш",
+    "editInspector": "Инспекторни таҳрирлаш",
+    "fullName": "Ф.И.Ш.",
+    "position": "Лавозими",
+    "workPhone": "Хизмат телефони",
+    "workEmail": "Хизмат email",
+    "officeAddress": "Қабул манзили",
+    "reception": "Қабул жадвали",
+    "responsibilities": "Вазифалар",
+    "appointmentInfo": "Йозилиш ҳақида",
+    "photoUrl": "Фото URL",
+    "assignMahallas": "Бириктирилган маҳаллалар",
+    "noInspectors": "Ҳали инспекторлар йўқ",
+    "importGeoJson": "GeoJSON импорт",
+    "importGeoJsonHint": "Маҳалла чегараларининг GeoJSON FeatureCollection'ини киритинг",
+    "importResult": "Импорт натижаси",
+    "verifyRecord": "Текшириш",
+    "rejectRecord": "Рад етиш"
   }
 };

@@ -6,8 +6,10 @@ from app.models.mahalla import (
     ContactKind,
     Mahalla,
     MahallaContact,
+    PreventionInspector,
     TerritoryAssessment,
     TerritoryColor,
+    VerificationStatus,
 )
 from app.models.news import (
     COMPLAINT_REASONS,
@@ -57,6 +59,7 @@ __all__ = [
     "Notification",
     "OfficerProfile",
     "POI_CATEGORIES",
+    "PreventionInspector",
     "Priority",
     "Report",
     "ReportAssignment",
@@ -70,4 +73,5 @@ __all__ = [
     "TerritoryColor",
     "TokenSession",
     "User",
+    "VerificationStatus",
 ]

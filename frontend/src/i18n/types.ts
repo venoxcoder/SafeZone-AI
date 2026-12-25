@@ -633,4 +633,51 @@ export interface Translation {
     INAPPROPRIATE: string;
     OTHER: string;
   };
+  myMahalla: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    locateMe: string;
+    locateNoBoundary: string;
+    locateOutside: string;
+    locateError: string;
+    profileMahalla: string;
+    chairman: string;
+    source: string;
+    noData: string;
+    lastVerified: string;
+    homeBadge: string;
+    openOnMap: string;
+    call: string;
+    sendReport: string;
+    empty: string;
+  };
+  verification: {
+    UNVERIFIED: string;
+    PENDING_REVIEW: string;
+    VERIFIED: string;
+    OUTDATED: string;
+    REJECTED: string;
+  };
+  inspectors: {
+    title: string;
+    addInspector: string;
+    editInspector: string;
+    fullName: string;
+    position: string;
+    workPhone: string;
+    workEmail: string;
+    officeAddress: string;
+    reception: string;
+    responsibilities: string;
+    appointmentInfo: string;
+    photoUrl: string;
+    assignMahallas: string;
+    noInspectors: string;
+    importGeoJson: string;
+    importGeoJsonHint: string;
+    importResult: string;
+    verifyRecord: string;
+    rejectRecord: string;
+  };
 }

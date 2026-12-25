@@ -7,9 +7,20 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.deps import get_current_user
-from app.models import AssessmentStatus, Mahalla, MahallaContact, Report, ReportStatus, TerritoryAssessment, User
+from app.models import (
+    AssessmentStatus,
+    Mahalla,
+    MahallaContact,
+    PreventionInspector,
+    Report,
+    ReportStatus,
+    TerritoryAssessment,
+    User,
+    VerificationStatus,
+)
 from app.schemas.mahalla import (
     AiAssessmentOut,
+    InspectorBrief,
     LocateOut,
     MahallaBrief,
     MahallaContactOut,
@@ -24,6 +35,12 @@ from app.services.serializers import report_out
 router = APIRouter()
 
 
+def _public_inspectors(m: Mahalla) -> list[PreventionInspector]:
+    """Only VERIFIED inspectors are shown publicly — unverified assignments
+    must not leak to citizens before admin approval."""
+    return [i for i in m.inspectors if i.status == VerificationStatus.VERIFIED]
+
+
 def _brief(db: Session, m: Mahalla) -> MahallaBrief:
     return MahallaBrief(
         id=m.id,
@@ -33,6 +50,8 @@ def _brief(db: Session, m: Mahalla) -> MahallaBrief:
         region=m.region,
         official_color=m.official_color,
         has_boundary=bool(m.geometry),
+        status=m.status.value,
+        has_inspector=bool(_public_inspectors(m)),
     )
 
 
@@ -65,27 +84,38 @@ def _assessment_out(db: Session, a: TerritoryAssessment) -> OfficerAssessmentOut
 def list_mahallas(
     district_id: Optional[str] = None,
     q: Optional[str] = None,
+    has_inspector: Optional[bool] = Query(default=None),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    qy = select(Mahalla)
+    qy = select(Mahalla).where(Mahalla.is_active == True)  # noqa: E712
     if district_id:
         qy = qy.where(Mahalla.district_id == district_id)
     if q:
         qy = qy.where(Mahalla.name.ilike(f"%{q}%"))
+    if status_filter:
+        try:
+            qy = qy.where(Mahalla.status == VerificationStatus(status_filter))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid status")
     rows = db.execute(qy.order_by(Mahalla.name)).scalars().all()
-    return MahallaListOut(items=[_brief(db, m) for m in rows], total=len(rows))
+    items = [_brief(db, m) for m in rows]
+    if has_inspector is not None:
+        items = [i for i in items if i.has_inspector == has_inspector]
+    return MahallaListOut(items=items, total=len(items))
 
 
 @router.get("/geojson")
 def mahalla_geojson(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     """GeoJSON FeatureCollection for the map. Properties carry all three
     assessment layers so the client can switch layers without refetching."""
-    rows = db.execute(select(Mahalla).where(Mahalla.geometry.isnot(None))).scalars().all()
+    rows = db.execute(select(Mahalla).where(Mahalla.geometry.isnot(None), Mahalla.is_active == True)).scalars().all()  # noqa: E712
     features = []
     for m in rows:
         ai = ai_assessment.compute_ai_assessment(db, m)
         cur = _current_assessment(db, m.id)
+        insp = _public_inspectors(m)
         features.append(
             {
                 "type": "Feature",
@@ -99,6 +129,11 @@ def mahalla_geojson(db: Session = Depends(get_db), _: User = Depends(get_current
                     "ai_score": ai["score"],
                     "officer_color": cur.color if cur else None,
                     "assessment_status": cur.status.value if cur else None,
+                    "status": m.status.value,
+                    "has_inspector": bool(insp),
+                    "inspector_name": insp[0].full_name if insp else None,
+                    "inspector_phone": insp[0].official_work_phone if insp else None,
+                    "last_verified_at": m.last_verified_at.isoformat() if m.last_verified_at else None,
                 },
             }
         )
@@ -154,13 +189,34 @@ def mahalla_detail(mahalla_id: str, db: Session = Depends(get_db), _: User = Dep
         district_id=m.district_id,
         district_name=m.district.name if m.district else None,
         region=m.region,
+        latitude=m.latitude,
+        longitude=m.longitude,
+        official_address=m.official_address,
+        chairman_name=m.chairman_name,
+        official_phone=m.official_phone,
+        official_email=m.official_email,
+        working_hours=m.working_hours,
+        public_services=m.public_services or [],
         official_color=m.official_color,
         official_note=m.official_note,
+        status=m.status.value,
+        last_verified_at=m.last_verified_at,
+        information_source=m.information_source,
+        is_active=m.is_active,
         has_boundary=bool(m.geometry),
         geometry=m.geometry,
         ai_assessment=AiAssessmentOut(**ai_assessment.compute_ai_assessment(db, m)),
         current_assessment=_assessment_out(db, cur) if cur else None,
         contacts=[MahallaContactOut.model_validate(c) for c in m.contacts if c.is_verified],
+        inspectors=[
+            InspectorBrief(
+                id=i.id, full_name=i.full_name, position=i.position,
+                photo_url=i.photo_url, official_work_phone=i.official_work_phone,
+                official_work_email=i.official_work_email, office_address=i.office_address,
+                reception_schedule=i.reception_schedule, status=i.status.value,
+            )
+            for i in _public_inspectors(m)
+        ],
         unresolved_reports=[report_out(db, r).model_dump() for r in unresolved],
         territory_officer_id=officer_user.id if officer_user else None,
         territory_officer_name=officer_user.full_name if officer_user else None,

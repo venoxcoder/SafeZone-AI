@@ -296,6 +296,11 @@ export interface MahallaGeoProperties {
   ai_score: number;
   officer_color: string | null;
   assessment_status: string | null;
+  status?: string;
+  has_inspector?: boolean;
+  inspector_name?: string | null;
+  inspector_phone?: string | null;
+  last_verified_at?: string | null;
 }
 
 export interface MahallaGeoFeature {
@@ -329,6 +334,38 @@ export interface MahallaBrief {
   region: string | null;
   official_color: string | null;
   has_boundary: boolean;
+  status?: string;
+  has_inspector?: boolean;
+}
+
+export interface InspectorBrief {
+  id: string;
+  full_name: string;
+  position: string | null;
+  photo_url: string | null;
+  official_work_phone: string | null;
+  official_work_email: string | null;
+  office_address: string | null;
+  reception_schedule: string | null;
+  status: string;
+}
+
+export interface PreventionInspector {
+  id: string;
+  full_name: string;
+  photo_url: string | null;
+  position: string | null;
+  official_work_phone: string | null;
+  official_work_email: string | null;
+  office_address: string | null;
+  reception_schedule: string | null;
+  responsibilities: string | null;
+  appointment_information: string | null;
+  status: string;
+  last_verified_at: string | null;
+  mahallas: { id: string; name: string; district_name: string | null }[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AiAssessment {
@@ -359,13 +396,26 @@ export interface MahallaDetail {
   district_id: string;
   district_name: string | null;
   region: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  official_address: string | null;
+  chairman_name: string | null;
+  official_phone: string | null;
+  official_email: string | null;
+  working_hours: string | null;
+  public_services: string[];
   official_color: string | null;
   official_note: string | null;
+  status: string;
+  last_verified_at: string | null;
+  information_source: string | null;
+  is_active: boolean;
   has_boundary: boolean;
   geometry: GeoJSON.Geometry | null;
   ai_assessment: AiAssessment;
   current_assessment: OfficerAssessment | null;
   contacts: MahallaContact[];
+  inspectors: InspectorBrief[];
   unresolved_reports: Report[];
   territory_officer_id: string | null;
   territory_officer_name: string | null;
@@ -376,6 +426,11 @@ export interface TerritoryOut {
   ai_assessment: AiAssessment;
   current_assessment: OfficerAssessment | null;
   history: OfficerAssessment[];
+}
+
+export interface MahallaListOut {
+  items: MahallaBrief[];
+  total: number;
 }
 
 export interface LocateMahallaOut {

@@ -306,7 +306,27 @@ function TerritoryPanel({ selection, role, riskItem, onClose }: {
           <div className="flex flex-wrap gap-1.5">
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs dark:bg-white/10">{t("map.openReports")}: {mah.unresolved_reports.length}</span>
             {mah.official_color && <span className="rounded-full px-2 py-0.5 text-xs text-white" style={{ background: COLOR[mah.official_color] }}>{t("colors." + mah.official_color)}</span>}
+            {mah.status && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                {t(`verification.${mah.status}`)}
+              </span>
+            )}
           </div>
+          {mah.last_verified_at && (
+            <p className="text-[10px] text-slate-400">{t("myMahalla.lastVerified")}: {fmtDate(mah.last_verified_at, locale)}</p>
+          )}
+          {(mah.inspectors ?? []).length > 0 && (
+            <div>
+              <div className="mb-1 text-[10px] font-semibold uppercase text-slate-500">{t("mahalla.preventionInspector")}</div>
+              {mah.inspectors!.map((i) => (
+                <div key={i.id} className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-white/5">
+                  <div className="font-semibold">{i.full_name}{i.position ? ` · ${i.position}` : ""}</div>
+                  {i.official_work_phone && <div className="text-slate-500">{i.official_work_phone}</div>}
+                  {i.reception_schedule && <div className="text-slate-400">{i.reception_schedule}</div>}
+                </div>
+              ))}
+            </div>
+          )}
           {mah.territory_officer_name && (
             <p className="text-xs text-slate-500">{t("mahalla.territoryOfficer")}: <b>{mah.territory_officer_name}</b></p>
           )}

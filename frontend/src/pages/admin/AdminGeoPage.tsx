@@ -4,7 +4,7 @@ import { Card, TableShell, Td, Th } from "../../components/StatCard";
 import { Modal } from "../../components/Modal";
 import { usePreferences } from "../../context/PreferencesContext";
 import { fmtDate } from "../../types";
-import type { District, GeoBoundaries, MahallaContact, MapPoi, NewsEventAdmin } from "../../types";
+import type { District, GeoBoundaries, InspectorBrief, MahallaContact, MapPoi, NewsEventAdmin, PreventionInspector } from "../../types";
 import { adminNav } from "./AdminUsersPage";
 import { RoleShell } from "../../components/RoleShell";
 
@@ -30,6 +30,15 @@ interface MahallaAdmin {
   territory_officer_id: string | null;
   territory_officer_name: string | null;
   contacts_count: number;
+  status?: string;
+  last_verified_at?: string | null;
+  inspectors_count?: number;
+  inspectors?: InspectorBrief[];
+  official_address?: string | null;
+  chairman_name?: string | null;
+  official_phone?: string | null;
+  working_hours?: string | null;
+  is_active?: boolean;
   geometry?: unknown;
   contacts?: MahallaContact[];
 }
@@ -68,7 +77,20 @@ function ColorDot({ color }: { color: string | null }) {
 
 export function AdminGeoPage() {
   const { t, locale } = usePreferences();
-  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments" | "pois" | "news">("mahallas");
+  const [tab, setTab] = useState<"mahallas" | "discrepancies" | "assessments" | "pois" | "news" | "inspectors">("mahallas");
+  const [inspectors, setInspectors] = useState<PreventionInspector[]>([]);
+  const [inspOpen, setInspOpen] = useState(false);
+  const [editingInsp, setEditingInsp] = useState<PreventionInspector | null>(null);
+  const [inspSaving, setInspSaving] = useState(false);
+  const [inspForm, setInspForm] = useState({
+    full_name: "", position: "", photo_url: "", official_work_phone: "", official_work_email: "",
+    office_address: "", reception_schedule: "", responsibilities: "", appointment_information: "",
+    status: "UNVERIFIED", mahalla_ids: [] as string[],
+  });
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importDistrict, setImportDistrict] = useState("");
+  const [importResult, setImportResult] = useState<string>("");
   const [pois, setPois] = useState<MapPoi[]>([]);
   const [poiForm, setPoiForm] = useState({ name: "", category: "OTHER", latitude: "", longitude: "", address: "", phone: "", description: "", is_active: true });
   const [editingPoi, setEditingPoi] = useState<MapPoi | null>(null);
@@ -80,7 +102,7 @@ export function AdminGeoPage() {
   const [districtFilter, setDistrictFilter] = useState("");
   const [detail, setDetail] = useState<MahallaAdmin | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", district_id: "", region: "", official_color: "", official_note: "", geometry: "" });
+  const [form, setForm] = useState({ name: "", district_id: "", region: "", official_color: "", official_note: "", geometry: "", official_address: "", chairman_name: "", official_phone: "", working_hours: "" });
   const [contactForm, setContactForm] = useState({ kind: "SERVICE", name: "", phone: "", address: "", hours: "" });
   const [discrepancies, setDiscrepancies] = useState<Discrepancy[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
@@ -121,6 +143,9 @@ export function AdminGeoPage() {
       const params: Record<string, string> = {};
       if (newsStatusFilter) params.status = newsStatusFilter;
       api.get<NewsEventAdmin[]>("/admin/news", { params }).then((r) => setNews(r.data)).catch(() => {});
+    }
+    if (tab === "inspectors") {
+      api.get<PreventionInspector[]>("/admin/inspectors").then((r) => setInspectors(r.data)).catch(() => {});
     }
   }, [tab, assessFilter, newsStatusFilter]);
 
@@ -253,7 +278,7 @@ export function AdminGeoPage() {
   };
 
   const openCreate = () => {
-    setForm({ name: "", district_id: districts[0]?.id ?? "", region: "", official_color: "", official_note: "", geometry: "" });
+    setForm({ name: "", district_id: districts[0]?.id ?? "", region: "", official_color: "", official_note: "", geometry: "", official_address: "", chairman_name: "", official_phone: "", working_hours: "" });
     setDetail(null);
     setEditOpen(true);
   };
@@ -265,6 +290,10 @@ export function AdminGeoPage() {
       official_color: m.official_color ?? "",
       official_note: m.official_note ?? "",
       geometry: m.geometry ? JSON.stringify(m.geometry) : "",
+      official_address: m.official_address ?? "",
+      chairman_name: m.chairman_name ?? "",
+      official_phone: m.official_phone ?? "",
+      working_hours: m.working_hours ?? "",
     });
     setEditOpen(true);
   };
@@ -280,6 +309,10 @@ export function AdminGeoPage() {
       region: form.region || null,
       official_color: form.official_color || null,
       official_note: form.official_note || null,
+      official_address: form.official_address || null,
+      chairman_name: form.chairman_name || null,
+      official_phone: form.official_phone || null,
+      working_hours: form.working_hours || null,
       geometry,
     };
     try {
@@ -321,19 +354,91 @@ export function AdminGeoPage() {
     }
   };
 
+  // ---------- verification status ----------
+  const VERIF_STATUSES = ["UNVERIFIED", "PENDING_REVIEW", "VERIFIED", "OUTDATED", "REJECTED"];
+  const setMahallaStatus = async (id: string, status: string) => {
+    try {
+      await api.post(`/admin/mahallas/${id}/status`, { status });
+      setMsg(t("sos.actionDone")); loadMahallas();
+      if (detail?.id === id) openDetail(id);
+    } catch { setMsg(t("common.errorGeneric")); }
+  };
+
+  // ---------- geojson import ----------
+  const runImport = async () => {
+    try {
+      const data = JSON.parse(importText);
+      const { data: res } = await api.post<{ created: number; updated: number; skipped_total: number }>(
+        "/admin/mahallas/import-geojson",
+        { data, district_id: importDistrict || null },
+      );
+      setImportResult(`${t("inspectors.importResult")}: +${res.created} / ~${res.updated} / ✗${res.skipped_total}`);
+      loadMahallas();
+    } catch {
+      setImportResult(t("common.errorGeneric"));
+    }
+  };
+
+  // ---------- inspectors ----------
+  const loadInspectors = () => {
+    api.get<PreventionInspector[]>("/admin/inspectors").then((r) => setInspectors(r.data)).catch(() => {});
+  };
+  const openInspCreate = () => {
+    setEditingInsp(null);
+    setInspForm({ full_name: "", position: "", photo_url: "", official_work_phone: "", official_work_email: "", office_address: "", reception_schedule: "", responsibilities: "", appointment_information: "", status: "UNVERIFIED", mahalla_ids: [] });
+    setInspOpen(true);
+  };
+  const openInspEdit = (i: PreventionInspector) => {
+    setEditingInsp(i);
+    setInspForm({
+      full_name: i.full_name, position: i.position ?? "", photo_url: i.photo_url ?? "",
+      official_work_phone: i.official_work_phone ?? "", official_work_email: i.official_work_email ?? "",
+      office_address: i.office_address ?? "", reception_schedule: i.reception_schedule ?? "",
+      responsibilities: i.responsibilities ?? "", appointment_information: i.appointment_information ?? "",
+      status: i.status, mahalla_ids: i.mahallas.map((m) => m.id),
+    });
+    setInspOpen(true);
+  };
+  const saveInspector = async () => {
+    setInspSaving(true);
+    const body = {
+      full_name: inspForm.full_name, position: inspForm.position || null, photo_url: inspForm.photo_url || null,
+      official_work_phone: inspForm.official_work_phone || null, official_work_email: inspForm.official_work_email || null,
+      office_address: inspForm.office_address || null, reception_schedule: inspForm.reception_schedule || null,
+      responsibilities: inspForm.responsibilities || null, appointment_information: inspForm.appointment_information || null,
+      status: inspForm.status, mahalla_ids: inspForm.mahalla_ids,
+    };
+    try {
+      if (editingInsp) await api.patch(`/admin/inspectors/${editingInsp.id}`, body);
+      else await api.post("/admin/inspectors", body);
+      setInspOpen(false); setMsg(t("profile.profileSaved")); loadInspectors();
+    } catch { setMsg(t("common.errorGeneric")); } finally { setInspSaving(false); }
+  };
+  const deleteInspector = async (id: string) => {
+    if (!confirm(t("common.delete") + "?")) return;
+    await api.delete(`/admin/inspectors/${id}`);
+    loadInspectors();
+  };
+  const toggleInspMahalla = (mid: string) => {
+    setInspForm((f) => ({
+      ...f,
+      mahalla_ids: f.mahalla_ids.includes(mid) ? f.mahalla_ids.filter((x) => x !== mid) : [...f.mahalla_ids, mid],
+    }));
+  };
+
   const items = adminNav(t);
 
   return (
     <RoleShell title={t("nav.geoData")} subtitle={t("admin.mahallasTitle")} items={items}>
       <div className="space-y-4">
         <div className="flex gap-2">
-          {(["mahallas", "discrepancies", "assessments", "pois", "news"] as const).map((k) => (
+          {(["mahallas", "discrepancies", "assessments", "pois", "news", "inspectors"] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
               className={`pressable rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === k ? "bg-navy-700 text-white" : "border border-slate-300 bg-white/70 text-slate-600 dark:border-white/20 dark:bg-white/5 dark:text-slate-300"}`}
             >
-              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : k === "assessments" ? t("admin.assessmentHistory") : k === "pois" ? t("admin.poisTitle") : t("admin.newsTitle")}
+              {k === "mahallas" ? t("nav.mahallas") : k === "discrepancies" ? t("admin.discrepanciesTitle") : k === "assessments" ? t("admin.assessmentHistory") : k === "pois" ? t("admin.poisTitle") : k === "news" ? t("admin.newsTitle") : t("inspectors.title")}
             </button>
           ))}
         </div>
@@ -348,7 +453,22 @@ export function AdminGeoPage() {
                 {districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
               <button onClick={openCreate} className={btnCls}>{t("admin.addMahalla")}</button>
+              <button onClick={() => setImportOpen(!importOpen)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-white/20">{t("inspectors.importGeoJson")}</button>
             </div>
+            {importOpen && (
+              <div className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
+                <p className="mb-2 text-xs text-slate-500">{t("inspectors.importGeoJsonHint")}</p>
+                <div className="flex flex-wrap gap-2">
+                  <select value={importDistrict} onChange={(e) => setImportDistrict(e.target.value)} className={`${inputCls} max-w-xs`}>
+                    <option value="">—</option>
+                    {districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                  <button onClick={runImport} className={btnCls}>{t("inspectors.importGeoJson")}</button>
+                </div>
+                <textarea value={importText} onChange={(e) => setImportText(e.target.value)} rows={5} className={`${inputCls} mt-2 font-mono text-xs`} placeholder='{"type":"FeatureCollection","features":[...]}' />
+                {importResult && <p className="mt-2 text-xs text-emerald-600">{importResult}</p>}
+              </div>
+            )}
             <TableShell>
               <table className="w-full text-sm">
                 <thead>
@@ -358,6 +478,7 @@ export function AdminGeoPage() {
                     <Th>AI</Th>
                     <Th>{t("admin.officerColor")}</Th>
                     <Th>{t("admin.officialStatus")}</Th>
+                    <Th>{t("common.status")}</Th>
                     <Th>{t("admin.boundary")}</Th>
                     <Th>{t("common.actions")}</Th>
                   </tr>
@@ -374,6 +495,15 @@ export function AdminGeoPage() {
                       <Td><span className="flex items-center gap-1.5"><ColorDot color={m.ai_color} />{m.ai_score}</span></Td>
                       <Td><span className="flex items-center gap-1.5"><ColorDot color={m.officer_color} />{m.territory_officer_name ?? "—"}</span></Td>
                       <Td><ColorDot color={m.official_color} /></Td>
+                      <Td>
+                        <select
+                          value={m.status ?? "UNVERIFIED"}
+                          onChange={(e) => setMahallaStatus(m.id, e.target.value)}
+                          className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs dark:border-white/20 dark:bg-navy-900"
+                        >
+                          {VERIF_STATUSES.map((s) => <option key={s} value={s}>{t(`verification.${s}`)}</option>)}
+                        </select>
+                      </Td>
                       <Td className="text-xs">{m.has_boundary ? t("admin.hasBoundary") : t("admin.noBoundary")}</Td>
                       <Td>
                         <div className="flex gap-1.5">
@@ -580,7 +710,105 @@ export function AdminGeoPage() {
             )}
           </Card>
         )}
+        {tab === "inspectors" && (
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-xs text-slate-500">{t("inspectors.title")}</p>
+              <button onClick={openInspCreate} className={btnCls}>{t("inspectors.addInspector")}</button>
+            </div>
+            {inspectors.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-400">{t("inspectors.noInspectors")}</p>
+            ) : (
+              <TableShell>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500 dark:border-white/10">
+                      <Th>{t("inspectors.fullName")}</Th>
+                      <Th>{t("inspectors.position")}</Th>
+                      <Th>{t("inspectors.workPhone")}</Th>
+                      <Th>{t("inspectors.assignMahallas")}</Th>
+                      <Th>{t("common.status")}</Th>
+                      <Th>{t("common.actions")}</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inspectors.map((i) => (
+                      <tr key={i.id} className="border-b border-slate-100 hover:bg-slate-50 dark:border-white/5 dark:hover:bg-white/5">
+                        <Td className="font-medium">{i.full_name}</Td>
+                        <Td className="text-xs">{i.position ?? "—"}</Td>
+                        <Td className="text-xs">{i.official_work_phone ?? "—"}</Td>
+                        <Td className="text-xs">{i.mahallas.map((m) => m.name).join(", ") || "—"}</Td>
+                        <Td>
+                          <select
+                            value={i.status}
+                            onChange={async (e) => {
+                              await api.patch(`/admin/inspectors/${i.id}`, { status: e.target.value });
+                              loadInspectors();
+                            }}
+                            className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs dark:border-white/20 dark:bg-navy-900"
+                          >
+                            {VERIF_STATUSES.map((s) => <option key={s} value={s}>{t(`verification.${s}`)}</option>)}
+                          </select>
+                        </Td>
+                        <Td>
+                          <div className="flex gap-1.5">
+                            <button onClick={() => openInspEdit(i)} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs dark:border-white/20">{t("common.edit")}</button>
+                            <button onClick={() => deleteInspector(i.id)} className="rounded-lg border border-red-300 px-2.5 py-1 text-xs text-red-600 dark:border-red-500/40">{t("common.delete")}</button>
+                          </div>
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+            )}
+          </Card>
+        )}
       </div>
+
+      {inspOpen && (
+        <Modal onClose={() => setInspOpen(false)} title={editingInsp ? t("inspectors.editInspector") : t("inspectors.addInspector")} wide>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("inspectors.fullName")}</span>
+              <input value={inspForm.full_name} onChange={(e) => setInspForm({ ...inspForm, full_name: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("inspectors.position")}</span>
+              <input value={inspForm.position} onChange={(e) => setInspForm({ ...inspForm, position: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("inspectors.photoUrl")}</span>
+              <input value={inspForm.photo_url} onChange={(e) => setInspForm({ ...inspForm, photo_url: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("common.status")}</span>
+              <select value={inspForm.status} onChange={(e) => setInspForm({ ...inspForm, status: e.target.value })} className={inputCls}>
+                {VERIF_STATUSES.map((s) => <option key={s} value={s}>{t(`verification.${s}`)}</option>)}
+              </select></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("inspectors.workPhone")}</span>
+              <input value={inspForm.official_work_phone} onChange={(e) => setInspForm({ ...inspForm, official_work_phone: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("inspectors.workEmail")}</span>
+              <input value={inspForm.official_work_email} onChange={(e) => setInspForm({ ...inspForm, official_work_email: e.target.value })} className={inputCls} /></label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("inspectors.officeAddress")}</span>
+              <input value={inspForm.office_address} onChange={(e) => setInspForm({ ...inspForm, office_address: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("inspectors.reception")}</span>
+              <input value={inspForm.reception_schedule} onChange={(e) => setInspForm({ ...inspForm, reception_schedule: e.target.value })} className={inputCls} /></label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("inspectors.responsibilities")}</span>
+              <textarea value={inspForm.responsibilities} onChange={(e) => setInspForm({ ...inspForm, responsibilities: e.target.value })} rows={2} className={inputCls} /></label>
+            <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("inspectors.appointmentInfo")}</span>
+              <textarea value={inspForm.appointment_information} onChange={(e) => setInspForm({ ...inspForm, appointment_information: e.target.value })} rows={2} className={inputCls} /></label>
+            <div className="block sm:col-span-2">
+              <span className="mb-1 block text-xs font-medium">{t("inspectors.assignMahallas")}</span>
+              <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto rounded-lg border border-slate-200 p-2 dark:border-white/10 sm:grid-cols-3">
+                {mahallas.map((m) => (
+                  <label key={m.id} className="flex items-center gap-1.5 text-xs">
+                    <input type="checkbox" checked={inspForm.mahalla_ids.includes(m.id)} onChange={() => toggleInspMahalla(m.id)} />
+                    {m.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <button onClick={() => setInspOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-white/20">{t("common.cancel")}</button>
+            <button onClick={saveInspector} disabled={inspSaving || !inspForm.full_name} className={btnCls}>{inspSaving ? "…" : t("common.save")}</button>
+          </div>
+        </Modal>
+      )}
 
       {newsOpen && (
         <Modal title={editingNews ? t("admin.editNews") : t("admin.addNews")} onClose={() => setNewsOpen(false)}>
@@ -712,6 +940,19 @@ export function AdminGeoPage() {
             {detail.official_note && <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm dark:bg-white/5">{detail.official_note}</p>}
             <button onClick={() => openEdit(detail)} className={`${btnCls} mb-6`}>{t("common.edit")}</button>
 
+            {(detail.inspectors ?? []).length > 0 && (
+              <>
+                <h4 className="mb-2 mt-4 text-sm font-bold">{t("inspectors.title")}</h4>
+                <div className="mb-3 space-y-1">
+                  {(detail.inspectors ?? []).map((i) => (
+                    <div key={i.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-white/10">
+                      <span>{i.full_name} <span className="text-xs text-slate-400">{i.position}</span></span>
+                      <span className="text-xs text-slate-500">{i.official_work_phone}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             <h4 className="mb-2 text-sm font-bold">{t("admin.contactsTitle")}</h4>
             <div className="mb-3 space-y-2">
               {(detail.contacts ?? []).map((c) => (
@@ -755,6 +996,14 @@ export function AdminGeoPage() {
                 <option value="">—</option>
                 {["GREEN", "YELLOW", "RED"].map((c) => <option key={c} value={c}>{t(`colors.${c}`)}</option>)}
               </select></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("mahalla.address")}</span>
+              <input value={form.official_address} onChange={(e) => setForm({ ...form, official_address: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("myMahalla.chairman")}</span>
+              <input value={form.chairman_name} onChange={(e) => setForm({ ...form, chairman_name: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("mahalla.phone")}</span>
+              <input value={form.official_phone} onChange={(e) => setForm({ ...form, official_phone: e.target.value })} className={inputCls} /></label>
+            <label className="block"><span className="mb-1 block text-xs font-medium">{t("mahalla.hours")}</span>
+              <input value={form.working_hours} onChange={(e) => setForm({ ...form, working_hours: e.target.value })} className={inputCls} /></label>
             <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("admin.officialNote")}</span>
               <input value={form.official_note} onChange={(e) => setForm({ ...form, official_note: e.target.value })} className={inputCls} /></label>
             <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium">{t("admin.geometryJson")}</span>

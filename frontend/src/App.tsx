@@ -26,6 +26,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { AdminEmergencyPage } from "./pages/admin/AdminEmergencyPage";
 import { AdminGeoPage } from "./pages/admin/AdminGeoPage";
 import { IncidentsPage } from "./pages/IncidentsPage";
+import { MahallaPage } from "./pages/MahallaPage";
 import { useAuth } from "./context/AuthContext";
 import { RoleShell } from "./components/RoleShell";
 import { officerNav } from "./pages/officer/OfficerDashboardPage";
@@ -44,6 +45,15 @@ function MapRoute() {
   return (
     <RoleShell title={t("map.title")} subtitle={t("map.subtitle")} items={citizenNav(t)}>
       <MapPage />
+    </RoleShell>
+  );
+}
+
+function OfficerMahallasRoute() {
+  const { t } = usePreferences();
+  return (
+    <RoleShell title={t("nav.mahallas")} subtitle={t("officer.subtitle")} items={officerNav(t)}>
+      <MahallaPage />
     </RoleShell>
   );
 }
@@ -108,6 +118,17 @@ function AnimatedRoutes() {
               </RoleGuard>
             }
           />
+          {/* Mahalla & prevention inspector — citizen + officer */}
+          <Route
+            path="/mahalla"
+            element={
+              <RoleGuard roles={["CITIZEN", "OFFICER", "ADMIN"]}>
+                <CitizenShell>
+                  <MahallaPage />
+                </CitizenShell>
+              </RoleGuard>
+            }
+          />
           {/* Shared report detail — shell adapts to the user's role */}
           <Route path="/reports/:id" element={<ReportDetailShell />} />
           {/* Interactive national map — all roles */}
@@ -122,6 +143,14 @@ function AnimatedRoutes() {
             }
           />
           {/* Officer territory + backup */}
+          <Route
+            path="/officer/mahallas"
+            element={
+              <RoleGuard roles={["OFFICER", "ADMIN"]}>
+                <OfficerMahallasRoute />
+              </RoleGuard>
+            }
+          />
           <Route
             path="/officer/territory"
             element={

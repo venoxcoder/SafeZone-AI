@@ -21,6 +21,7 @@ export function officerNav(t: (k: string) => string): NavItem[] {
     { to: "/officer", label: t("nav.overview"), icon: navIcon("M3 12l9-9 9 9M5 10v10h14V10") },
     { to: "/officer/reports", label: t("nav.reports"), icon: navIcon("M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6") },
     { to: "/officer/incidents", label: t("nav.incidents"), icon: navIcon("M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z") },
+    { to: "/officer/mahallas", label: t("nav.mahallas"), icon: navIcon("M3 21h18M5 21V7l8-4 8 4v14M9 21v-6h6v6") },
     { to: "/officer/territory", label: t("nav.territory"), icon: navIcon("M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7") },
     { to: "/officer/sos", label: t("sos.backupTitle"), icon: navIcon("M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z") },
     { to: "/map", label: t("nav.map"), icon: navIcon("M12 21s-7-5.1-7-11a7 7 0 1114 0c0 5.9-7 11-7 11z") },

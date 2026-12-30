@@ -27,7 +27,7 @@ services:
       - key: SEED_ADMIN_FULL_NAME
         value: SafeZone Administrator
       - key: SEED_ADMIN_EMAIL
-        value: admin@safezone.local
+        value: admin@safezone.uz
       - key: SEED_ADMIN_USERNAME
         value: admin
       - key: SEED_ADMIN_PASSWORD

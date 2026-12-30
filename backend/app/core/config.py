@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     seed_admin_full_name: str = "SafeZone Administrator"
-    seed_admin_email: str = "admin@safezone.local"
+    seed_admin_email: str = "admin@safezone.uz"
     seed_admin_username: str = "admin"
     seed_admin_password: str = "Pablik1212"
 

@@ -27,6 +27,7 @@ from sqlalchemy import select
 from app.db.session import SessionLocal
 from app.models.news import NewsCategory, NewsEvent, NewsStatus, SourceReliability, SourceType
 from app.services import geo_data
+from app.services.classifier import classify_news
 
 FEEDS = [
     ("Kun.uz", "https://kun.uz/news/rss?lang=ru", SourceReliability.HIGH),
@@ -234,12 +235,12 @@ def _dedupe_hash(title: str, source_url: str | None, occurred_at: datetime) -> s
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--verify", action="store_true", help="mark new items VERIFIED (skip moderation)")
-    ap.add_argument("--limit", type=int, default=30, help="max items kept per run")
-    args = ap.parse_args()
+def run_fetch(db, verify: bool = False, limit: int = 30) -> dict:
+    """Fetch RSS feeds and store matching items. Returns stats dict.
 
+     Used by the CLI (`python -m app.scripts.fetch_news`) and the admin
+    endpoint POST /admin/news/fetch.
+    """
     all_items = []
     with httpx.Client(headers={"User-Agent": "SafeZoneAI-newsbot/1.0"}) as client:
         for name, url, rel in FEEDS:
@@ -247,39 +248,61 @@ def main() -> int:
             print(f"  {name}: {len(items)} items")
             all_items.extend(items)
 
-    db = SessionLocal()
     kept = skipped_loc = skipped_safety = 0
+    for it in all_items:
+        if kept >= limit:
+            break
+        text = f"{it['title']} {it['desc']}"
+        category = _classify(text)
+        if category is None:
+            skipped_safety += 1
+            continue
+        district_id, lat, lon = _match_district(text)
+        if district_id is None:
+            skipped_loc += 1
+            continue
+        h = _dedupe_hash(it["title"], it["url"], it["when"])
+        exists = db.execute(select(NewsEvent.id).where(NewsEvent.dedupe_hash == h)).first()
+        if exists:
+            continue
+        desc = it["desc"] or None
+        is_safety, ai_cat, ai_conf, ai_summary = classify_news(it["title"], desc or "")
+        db.add(NewsEvent(
+            title=it["title"], description=desc,
+            source_name=it["source"], source_url=it["url"],
+            source_reliability=it["reliability"],
+            category=category, occurred_at=it["when"],
+            latitude=lat, longitude=lon, district_id=district_id,
+            status=(NewsStatus.VERIFIED if verify
+                    else (NewsStatus.PENDING_REVIEW if is_safety else NewsStatus.RAW)),
+            source_type=SourceType.EXTERNAL,
+            ai_is_safety=is_safety, ai_category=ai_cat,
+            ai_confidence=ai_conf, ai_summary=ai_summary,
+            dedupe_hash=h,
+        ))
+        kept += 1
+    db.commit()
+    stats = {
+        "inserted": kept,
+        "skipped_non_safety": skipped_safety,
+        "skipped_no_district": skipped_loc,
+        "fetched": len(all_items),
+        "verified": verify,
+    }
+    print(f"Inserted {kept} news items "
+          f"({skipped_safety} non-safety, {skipped_loc} outside known districts skipped)")
+    return stats
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--verify", action="store_true", help="mark new items VERIFIED (skip moderation)")
+    ap.add_argument("--limit", type=int, default=30, help="max items kept per run")
+    args = ap.parse_args()
+
+    db = SessionLocal()
     try:
-        for it in all_items:
-            if kept >= args.limit:
-                break
-            text = f"{it['title']} {it['desc']}"
-            category = _classify(text)
-            if category is None:
-                skipped_safety += 1
-                continue
-            district_id, lat, lon = _match_district(text)
-            if district_id is None:
-                skipped_loc += 1
-                continue
-            h = _dedupe_hash(it["title"], it["url"], it["when"])
-            exists = db.execute(select(NewsEvent.id).where(NewsEvent.dedupe_hash == h)).first()
-            if exists:
-                continue
-            db.add(NewsEvent(
-                title=it["title"], description=it["desc"] or None,
-                source_name=it["source"], source_url=it["url"],
-                source_reliability=it["reliability"],
-                category=category, occurred_at=it["when"],
-                latitude=lat, longitude=lon, district_id=district_id,
-                status=NewsStatus.VERIFIED if args.verify else NewsStatus.RAW,
-                source_type=SourceType.EXTERNAL,
-                dedupe_hash=h,
-            ))
-            kept += 1
-        db.commit()
-        print(f"Inserted {kept} news items "
-              f"({skipped_safety} non-safety, {skipped_loc} outside known districts skipped)")
+        run_fetch(db, verify=args.verify, limit=args.limit)
     finally:
         db.close()
     return 0

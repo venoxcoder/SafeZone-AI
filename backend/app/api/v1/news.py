@@ -131,6 +131,32 @@ def create_news(
     return _out(db, n)
 
 
+class NewsFetchIn(BaseModel):
+    verify: bool = False
+    limit: int = Field(default=30, ge=1, le=100)
+
+
+@router.post("/fetch")
+def fetch_external_news(
+    payload: NewsFetchIn,
+    db: Session = Depends(get_db),
+    admin: User = Depends(AdminDep),
+):
+    """Pull real safety news from configured RSS feeds (Kun.uz, Daryo, Vesti,
+    Nuz) into the moderation queue. Items land as PENDING_REVIEW (or VERIFIED
+    when verify=true) — never auto-published without the flag."""
+    from app.scripts.fetch_news import run_fetch
+
+    stats = run_fetch(db, verify=payload.verify, limit=payload.limit)
+    audit_service.audit(
+        db, actor_id=admin.id, action="news.fetch_external",
+        entity_type="news_event", entity_id=None,
+        details=stats,
+    )
+    db.commit()
+    return stats
+
+
 @router.patch("/{news_id}", response_model=NewsOut)
 def update_news(
     news_id: str,

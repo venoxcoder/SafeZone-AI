@@ -290,6 +290,9 @@ export interface Translation {
     hasBoundary: string;
     newsTitle: string;
     addNews: string;
+    fetchNews: string;
+    fetchNewsDone: string;
+    fetchNewsNone: string;
     editNews: string;
     newsSource: string;
     newsUrl: string;

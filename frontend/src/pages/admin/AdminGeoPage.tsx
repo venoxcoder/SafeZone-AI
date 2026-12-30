@@ -229,6 +229,20 @@ export function AdminGeoPage() {
       setMsg(t("common.errorGeneric"));
     }
   };
+  const [newsFetching, setNewsFetching] = useState(false);
+  const fetchExternalNews = async () => {
+    setNewsFetching(true);
+    try {
+      const r = await api.post<{ inserted: number }>("/admin/news/fetch", { verify: false, limit: 50 });
+      setMsg(r.data.inserted > 0 ? `${r.data.inserted} — ${t("admin.fetchNewsDone")}` : t("admin.fetchNewsNone"));
+      loadNews();
+      window.dispatchEvent(new Event("sz:data-changed"));
+    } catch {
+      setMsg(t("common.errorGeneric"));
+    } finally {
+      setNewsFetching(false);
+    }
+  };
 
   const openPoiCreate = () => {
     setEditingPoi(null);
@@ -654,6 +668,9 @@ export function AdminGeoPage() {
                   </button>
                 ))}
               </div>
+              <button onClick={fetchExternalNews} disabled={newsFetching} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold dark:border-white/20">
+                {newsFetching ? "…" : t("admin.fetchNews")}
+              </button>
               <button onClick={openNewsCreate} className={`${btnCls} ml-auto`}>{t("admin.addNews")}</button>
             </div>
             {news.length === 0 ? (

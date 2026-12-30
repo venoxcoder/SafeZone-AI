@@ -451,6 +451,7 @@ export interface Translation {
     window7d: string;
     window30d: string;
     windowAll: string;
+    refreshRisk: string;
     riskTitle: string;
     riskScore: string;
     verifiedEvents: string;

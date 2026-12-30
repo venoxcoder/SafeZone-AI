@@ -484,6 +484,7 @@ export const uzCyrl: Translation = {
     "window7d": "7 кун",
     "window30d": "30 кун",
     "windowAll": "Барча вақт",
+    "refreshRisk": "Хавф ма'лумотларини янгилаш",
     "riskTitle": "Ҳудуд хавфи",
     "riskScore": "Хавф бали",
     "verifiedEvents": "Тасдиқланган ҳодисалар",

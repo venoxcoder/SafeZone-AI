@@ -488,6 +488,7 @@ export const uzLatn: Translation = {
     window7d: "7 kun",
     window30d: "30 kun",
     windowAll: "Barcha vaqt",
+    refreshRisk: "Risk ma'lumotlarini yangilash",
     riskTitle: "Hudud xavfi",
     riskScore: "Xavf balli",
     verifiedEvents: "Tasdiqlangan hodisalar",

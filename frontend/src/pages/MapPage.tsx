@@ -477,7 +477,7 @@ export function MapPage() {
   }, [role]);
 
   /* ---------- safety heatmap + verified news ---------- */
-  useEffect(() => {
+  const loadRisk = useCallback(() => {
     api.get<DistrictRiskResponse>("/geo/district-risk", { params: riskDays ? { days: riskDays } : {} })
       .then((r) => {
         const map: Record<string, DistrictRiskItem> = {};
@@ -487,6 +487,21 @@ export function MapPage() {
       })
       .catch(() => setRiskVersion((v) => v + 1)); // backend down -> all districts stay GRAY, never hidden
   }, [riskDays]);
+
+  useEffect(() => {
+    loadRisk();
+    // keep the heatmap in sync with newly verified news/reports
+    const iv = setInterval(loadRisk, 60_000);
+    const onVis = () => { if (document.visibilityState === "visible") loadRisk(); };
+    const onDataChanged = () => loadRisk();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("sz:data-changed", onDataChanged);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("sz:data-changed", onDataChanged);
+    };
+  }, [loadRisk]);
 
   useEffect(() => {
     if (!showNews) { setNewsItems([]); return; }
@@ -923,15 +938,22 @@ export function MapPage() {
               </label>
             )}
             {boundaryMode === "risk" && (
-              <label className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span>{t("map.riskWindow")}</span>
-                <select value={riskDays ?? ""} onChange={(e) => setRiskDays(e.target.value === "" ? null : Number(e.target.value))} className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs dark:border-white/20 dark:bg-slate-800">
-                  <option value="1">{t("map.window24h")}</option>
-                  <option value="7">{t("map.window7d")}</option>
-                  <option value="30">{t("map.window30d")}</option>
-                  <option value="">{t("map.windowAll")}</option>
-                </select>
-              </label>
+                <div className="flex items-center gap-1">
+                  <select value={riskDays ?? ""} onChange={(e) => setRiskDays(e.target.value === "" ? null : Number(e.target.value))} className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs dark:border-white/20 dark:bg-slate-800">
+                    <option value="1">{t("map.window24h")}</option>
+                    <option value="7">{t("map.window7d")}</option>
+                    <option value="30">{t("map.window30d")}</option>
+                    <option value="">{t("map.windowAll")}</option>
+                  </select>
+                  <button
+                    onClick={loadRisk}
+                    title={t("map.refreshRisk")}
+                    className="rounded border border-slate-300 px-1.5 py-0.5 text-xs hover:bg-slate-100 dark:border-white/20 dark:hover:bg-white/10"
+                  >⟳</button>
+                </div>
+              </div>
             )}
             {showMahallas && (
               <label className="flex items-center justify-between text-xs">

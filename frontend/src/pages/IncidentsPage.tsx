@@ -324,19 +324,19 @@ export function IncidentsPage({ staff = false }: { staff?: boolean }) {
                 {user?.role === "ADMIN" && (
                   <>
                     <button onClick={async () => {
-                      try { await api.post(`/admin/news/${detail.id}/verify`); setMsg(t("sos.actionDone")); loadQueue(); }
+                      try { await api.post(`/admin/news/${detail.id}/verify`); setMsg(t("sos.actionDone")); loadQueue(); window.dispatchEvent(new Event("sz:data-changed")); }
                       catch { setErr(t("common.errorGeneric")); }
                     }} className="pressable rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">{t("admin.verify")}</button>
                     <button onClick={async () => {
                       const reason = prompt(t("admin.rejectReason"));
                       if (reason == null) return;
-                      try { await api.post(`/admin/news/${detail.id}/reject`, { reason }); setMsg(t("sos.actionDone")); loadQueue(); }
+                      try { await api.post(`/admin/news/${detail.id}/reject`, { reason }); setMsg(t("sos.actionDone")); loadQueue(); window.dispatchEvent(new Event("sz:data-changed")); }
                       catch { setErr(t("common.errorGeneric")); }
                     }} className="pressable rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white">{t("admin.reject")}</button>
                     <button onClick={async () => {
                       const reason = prompt(t("incident.falseReasonPrompt"));
                       if (!reason) return;
-                      try { await api.post(`/admin/news/${detail.id}/mark-false`, { reason }); setMsg(t("sos.actionDone")); loadQueue(); }
+                      try { await api.post(`/admin/news/${detail.id}/mark-false`, { reason }); setMsg(t("sos.actionDone")); loadQueue(); window.dispatchEvent(new Event("sz:data-changed")); }
                       catch { setErr(t("common.errorGeneric")); }
                     }} className="pressable rounded-lg bg-red-800 px-3 py-1.5 text-xs font-semibold text-white">{t("incident.markFalse")}</button>
                   </>
@@ -347,7 +347,7 @@ export function IncidentsPage({ staff = false }: { staff?: boolean }) {
               <div className="mt-2">
                 <button onClick={async () => {
                   if (!confirm(t("incident.archiveConfirm"))) return;
-                  try { await api.post(`/admin/news/${detail.id}/archive`); setMsg(t("sos.actionDone")); loadQueue(); }
+                  try { await api.post(`/admin/news/${detail.id}/archive`); setMsg(t("sos.actionDone")); loadQueue(); window.dispatchEvent(new Event("sz:data-changed")); }
                   catch { setErr(t("common.errorGeneric")); }
                 }} className={btnGhost}>{t("incident.archive")}</button>
               </div>

@@ -212,6 +212,7 @@ export function AdminGeoPage() {
       if (editingNews) await api.patch(`/admin/news/${editingNews.id}`, body);
       else await api.post("/admin/news", body);
       setNewsOpen(false); setMsg(t("profile.profileSaved")); loadNews();
+      window.dispatchEvent(new Event("sz:data-changed"));
     } catch {
       setMsg(t("common.errorGeneric"));
     } finally {
@@ -223,6 +224,7 @@ export function AdminGeoPage() {
       const reason = action === "reject" ? (prompt(t("admin.rejectReason")) ?? "") : undefined;
       await api.post(`/admin/news/${id}/${action}`, action === "reject" ? { reason } : {});
       setMsg(t("sos.actionDone")); loadNews();
+      window.dispatchEvent(new Event("sz:data-changed"));
     } catch {
       setMsg(t("common.errorGeneric"));
     }

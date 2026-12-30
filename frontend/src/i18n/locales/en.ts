@@ -486,6 +486,7 @@ export const en: Translation = {
     window7d: "7 days",
     window30d: "30 days",
     windowAll: "All time",
+    refreshRisk: "Refresh risk data",
     riskTitle: "District risk",
     riskScore: "Risk score",
     verifiedEvents: "Verified events",

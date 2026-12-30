@@ -486,6 +486,7 @@ export const ru: Translation = {
     window7d: "7 дней",
     window30d: "30 дней",
     windowAll: "Всё время",
+    refreshRisk: "Обновить данные о рисках",
     riskTitle: "Риск района",
     riskScore: "Оценка риска",
     verifiedEvents: "Подтверждённые события",
